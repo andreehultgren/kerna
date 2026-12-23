@@ -761,6 +761,7 @@
       orgBadge.textContent = STATUS.org.name;
       orgBadge.classList.remove('hidden');
       document.getElementById('user-bar').innerHTML = `
+        <button class="btn primary" id="connect-agent-btn" onclick="openConnectAgentModal()">Connect Agent</button>
         <span class="pill">${esc(u.name)} · ${esc(u.role)}</span>
         <span class="pill">teams: ${esc(u.teams.join(', ') || 'none')}</span>
         <button class="btn" onclick="signOut()">Sign out</button>
@@ -1023,6 +1024,153 @@
     }
 
     function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+    let CONNECT_AGENT_TOKEN = '';
+    let CONNECT_AGENT_TAB = 'claude-code';
+
+    function openConnectAgentModal() {
+      if (!CONNECT_AGENT_TOKEN) CONNECT_AGENT_TOKEN = TOKEN;
+      renderConnectAgentModal();
+    }
+
+    async function mintDedicatedAgentToken() {
+      const label = `${CONNECT_AGENT_TAB}-${new Date().toISOString().slice(0,10)}`;
+      try {
+        const data = await api('/api/tokens', { method: 'POST', body: JSON.stringify({ label }) });
+        CONNECT_AGENT_TOKEN = data.api_token;
+        toast('Minted dedicated MCP token — embedded in all snippets below');
+        renderConnectAgentModal();
+      } catch (e) { toast(e.message); }
+    }
+
+    function setConnectAgentTab(tab) {
+      CONNECT_AGENT_TAB = tab;
+      renderConnectAgentModal();
+    }
+
+    function getAgentSnippet(tab, origin, tok) {
+      const mcpUrl = origin + '/mcp';
+      if (tab === 'claude-code') {
+        return {
+          title: 'Claude Code (1-line terminal command)',
+          note: 'Run this once in your terminal. Works immediately across sessions.',
+          code: `claude mcp add --transport http kerna "${mcpUrl}" --header "Authorization: Bearer ${tok}"`,
+          deeplink: null
+        };
+      }
+      if (tab === 'codex') {
+        return {
+          title: 'Codex CLI / Desktop (~/.codex/config.toml)',
+          note: 'Add to ~/.codex/config.toml (or run with KERNA_TOKEN env var).',
+          code: `[mcp_servers.kerna]\nurl = "${mcpUrl}"\nhttp_headers = { Authorization = "Bearer ${tok}" }`,
+          deeplink: null
+        };
+      }
+      if (tab === 'cursor') {
+        const cfg = { url: mcpUrl, headers: { Authorization: `Bearer ${tok}` } };
+        const b64 = btoa(JSON.stringify(cfg));
+        return {
+          title: 'Cursor (.cursor/mcp.json or 1-click install)',
+          note: 'Click "Install in Cursor" or paste into ~/.cursor/mcp.json.',
+          code: JSON.stringify({ mcpServers: { kerna: cfg } }, null, 2),
+          deeplink: `cursor://anysphere.cursor-deeplink/mcp/install?name=kerna&config=${encodeURIComponent(b64)}`
+        };
+      }
+      if (tab === 'json') {
+        return {
+          title: 'Claude Desktop / Windsurf / Generic Streamable HTTP MCP',
+          note: 'Paste into your MCP client configuration file.',
+          code: JSON.stringify({
+            mcpServers: {
+              kerna: {
+                type: 'streamable-http',
+                url: mcpUrl,
+                headers: { Authorization: `Bearer ${tok}` }
+              }
+            }
+          }, null, 2),
+          deeplink: null
+        };
+      }
+      return {
+        title: 'Direct HTTP / Custom Agent (dump_knowledge via curl)',
+        note: 'Dump raw text or query over standard MCP Streamable HTTP JSON-RPC.',
+        code: `curl -sS -X POST "${mcpUrl}" \\\n  -H "Authorization: Bearer ${tok}" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"dump_knowledge","arguments":{"raw_text":"Kickoff SLA is 48h."}}}'`,
+        deeplink: null
+      };
+    }
+
+    async function testLiveMcpConnection() {
+      const box = document.getElementById('mcp-test-result');
+      box.innerHTML = `<span class="pill pending">Testing /mcp...</span>`;
+      try {
+        const res = await fetch('/mcp', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + CONNECT_AGENT_TOKEN,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json, text/event-stream'
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+        });
+        const data = await res.json();
+        const tools = data?.result?.tools || [];
+        if (!res.ok || !tools.length) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+        box.innerHTML = `<span class="pill public">Connected — ${tools.length} MCP tools live (${tools.map(t => esc(t.name)).slice(0, 4).join(', ')}...)</span>`;
+      } catch (e) {
+        box.innerHTML = `<span class="pill restricted">Failed: ${esc(e.message)}</span>`;
+      }
+    }
+
+    function renderConnectAgentModal() {
+      const origin = window.location.origin;
+      const tok = CONNECT_AGENT_TOKEN || TOKEN;
+      const isDedicated = CONNECT_AGENT_TOKEN && CONNECT_AGENT_TOKEN !== TOKEN;
+      const info = getAgentSnippet(CONNECT_AGENT_TAB, origin, tok);
+      const tabs = [
+        ['claude-code', 'Claude Code'],
+        ['codex', 'Codex'],
+        ['cursor', 'Cursor'],
+        ['json', 'MCP JSON'],
+        ['curl', 'Custom / curl']
+      ];
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-bg" onclick="if(event.target===this)closeModal()">
+          <div class="modal" style="max-width:720px;">
+            <div class="space-between" style="align-items:center;margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0;">Connect Your AI Agent to Kerna</h2>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Pre-filled with your endpoint (<code>${esc(origin)}/mcp</code>) and a ready-to-use token.</div>
+              </div>
+              <button class="btn" onclick="closeModal()">Close</button>
+            </div>
+
+            <div class="row" style="gap:6px;margin-bottom:14px;background:var(--panel-2);padding:5px;border-radius:10px;">
+              ${tabs.map(([id, label]) => `
+                <button class="btn ${CONNECT_AGENT_TAB === id ? 'primary' : ''}" style="flex:1;padding:6px 10px;font-size:12.5px;" onclick="setConnectAgentTab('${id}')">${label}</button>
+              `).join('')}
+            </div>
+
+            <div class="space-between" style="align-items:center;margin-bottom:6px;">
+              <strong style="font-size:13.5px;">${esc(info.title)}</strong>
+              <span class="pill ${isDedicated ? 'public' : 'team'}">${isDedicated ? 'Dedicated MCP token' : 'Using current session token'}</span>
+            </div>
+            <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted);">${esc(info.note)}</p>
+            <pre class="code" id="agent-connect-code" style="margin:0 0 12px;white-space:pre-wrap;word-break:break-all;">${esc(info.code)}</pre>
+
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <div class="row" style="gap:8px;">
+                <button class="btn primary" onclick="navigator.clipboard?.writeText(document.getElementById('agent-connect-code').textContent); toast('Copied agent config!');">Copy Command / Config</button>
+                ${info.deeplink ? `<a class="btn good" href="${esc(info.deeplink)}" style="text-decoration:none;">Install in Cursor →</a>` : ''}
+                <button class="btn" onclick="mintDedicatedAgentToken()">Mint Dedicated Token</button>
+                <button class="btn" onclick="testLiveMcpConnection()">Test Connection</button>
+              </div>
+            </div>
+            <div id="mcp-test-result" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      `;
+    }
 
     function showCopyModal(title, subtitle, value) {
       document.getElementById('modal-root').innerHTML = `
