@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kerna — Shared Brain, Personal Brain</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #161922;
+      --panel-2: #1d2230;
+      --border: #2a3142;
+      --text: #e8ecf4;
+      --muted: #98a2b3;
+      --accent: #6ea8fe;
+      --accent-2: #4ade80;
+      --warn: #facc15;
+      --danger: #f87171;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text);
+      line-height: 1.45; font-size: 14px;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 14px 22px; border-bottom: 1px solid var(--border); background: var(--panel);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-2); display: inline-block; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+      padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    }
+    .pill.public { color: var(--accent-2); border-color: #1f4d35; background: #10261b; }
+    .pill.team { color: var(--accent); border-color: #213e6e; background: #112038; }
+    .pill.restricted { color: var(--danger); border-color: #5e2226; background: #2b1215; }
+    .pill.pending { color: var(--warn); border-color: #594a16; background: #2b240c; }
+    .pill.superseded { color: var(--muted); text-decoration: line-through; }
+    nav {
+      display: flex; gap: 6px; padding: 10px 22px; border-bottom: 1px solid var(--border); background: var(--panel);
+      flex-wrap: wrap;
+    }
+    nav button {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 13px;
+    }
+    nav button.active { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+    main { max-width: 1120px; margin: 22px auto; padding: 0 20px 60px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; margin-bottom: 14px;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .space-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+    .stat .label { color: var(--muted); font-size: 12px; }
+    .stat .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    input, textarea, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-family: inherit; font-size: 13px;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field { margin-bottom: 10px; flex: 1; min-width: 140px; }
+    button.btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; font-weight: 500;
+    }
+    button.btn:hover { border-color: var(--accent); }
+    button.btn.primary { background: #1e3a6e; border-color: #3563b8; color: #fff; }
+    button.btn.good { background: #143d27; border-color: #267048; color: #d8ffe7; }
+    button.btn.danger { background: #3f161a; border-color: #7d2c33; color: #ffd8db; }
+    .mem-title { font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+    .mem-body { white-space: pre-wrap; color: #d0d7e6; margin: 8px 0 10px; font-size: 13px; }
+    .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+    pre.code {
+      background: #0b0d11; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12px; color: #cfe2ff;
+    }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: var(--panel-2);
+      border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.45); z-index: 99; max-width: 420px;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; width: 100%; max-width: 640px; max-height: 85vh; overflow-y: auto;
+    }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-dot"></span> Kerna <span class="pill" id="org-badge">Not signed in</span></div>
+    <div class="row" id="user-bar"></div>
+  </header>
+
+  <main id="auth-view" class="hidden" style="max-width:480px;margin-top:60px;">
+    <div class="card">
+      <h2>Sign in to Kerna</h2>
+      <p style="color:var(--muted);margin-top:0;">Paste your Kerna API token (printed on first server startup or issued via <code>kerna token</code>).</p>
+      <div class="field">
+        <label>Bearer Token</label>
+        <input id="token-input" type="password" placeholder="krn_..." />
+      </div>
+      <button class="btn primary" onclick="signIn()">Sign in</button>
+    </div>
+  </main>
+
+  <div id="app-view" class="hidden">
+    <nav>
+      <button id="tab-personal" class="active" onclick="switchTab('personal')">Personal Brain</button>
+      <button id="tab-shared" onclick="switchTab('shared')">Shared Brain</button>
+      <button id="tab-gate" onclick="switchTab('gate')">Promotion Gate <span id="gate-count" class="pill pending">0</span></button>
+      <button id="tab-admin" onclick="switchTab('admin')">Team, MCP &amp; GDPR</button>
+    </nav>
+
+    <main>
+      <div class="stats" id="stats-bar"></div>
+
+      <!-- PERSONAL BRAIN -->
+      <section id="view-personal">
+        <div class="card">
+          <h2>Add to Your Private Personal Brain</h2>
+          <div class="row">
+            <div class="field"><label>Title</label><input id="p-title" placeholder="Q4 renewal pricing rule..." /></div>
+            <div class="field" style="max-width:150px;"><label>Kind</label>
+              <select id="p-kind">
+                <option value="note">note</option><option value="decision">decision</option>
+                <option value="sop">sop</option><option value="policy">policy</option>
+                <option value="context">context</option><option value="meeting">meeting</option>
+                <option value="preference">preference</option>
+              </select>
+            </div>
+            <div class="field" style="max-width:150px;"><label>Default Sensitivity</label>
+              <select id="p-sens">
+                <option value="team">team</option><option value="public">public</option><option value="restricted">restricted</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>Content</label><textarea id="p-content" placeholder="Write the note, decision, SOP, or context..."></textarea></div>
+          <div class="row">
+            <div class="field" style="max-width:165px;"><label>Time Horizon</label>
+              <select id="p-horizon">
+                <option value="">auto (by kind)</option>
+                <option value="ephemeral">ephemeral (~14d)</option>
+                <option value="tactical">tactical (~90d)</option>
+                <option value="strategic">strategic (~1yr)</option>
+                <option value="evergreen">evergreen (no decay)</option>
+              </select>
+            </div>
+            <div class="field"><label>Valid From (optional)</label><input id="p-valid-from" type="date" /></div>
+            <div class="field"><label>Valid Until / Expires (optional)</label><input id="p-valid-until" type="date" /></div>
+            <div class="field"><label>Review By (optional)</label><input id="p-review-by" type="date" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Attach Image / Video / Audio / Doc (unified block)</label><input id="p-file" type="file" accept="image/*,video/*,audio/*,.pdf,.md,.txt" /></div>
+            <div class="field"><label>Media Caption / Transcript (searchable)</label><input id="p-media-caption" placeholder="Describe image or paste video transcript..." /></div>
+            <div class="field"><label>External Media URI (for large videos)</label><input id="p-media-uri" placeholder="https://... or s3://..." /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Tags (comma-separated)</label><input id="p-tags" placeholder="pricing, sales, q4" /></div>
+            <div class="field"><label>Allowed teams if promoted</label><input id="p-teams" placeholder="sales, leadership" /></div>
+            <div class="field"><label>Source / Origin</label><input id="p-source" placeholder="manual" value="manual" /></div>
+          </div>
+          <button class="btn primary" onclick="createPersonal()">Save to Personal Brain</button>
+        </div>
+
+        <div class="row" style="margin-bottom:12px;">
+          <input id="p-search" placeholder="Search personal brain..." style="max-width:340px;" oninput="debounceSearch('personal')" />
+          <select id="p-mod-filter" style="max-width:140px;" onchange="loadPersonal()">
+            <option value="">All media</option><option value="text">text</option><option value="image">image</option><option value="video">video</option><option value="audio">audio</option><option value="document">document</option>
+          </select>
+          <input id="p-as-of" type="date" title="Point-in-time search (as of date)" style="max-width:155px;" onchange="loadPersonal()" />
+          <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;"><input type="checkbox" id="p-expired" style="width:auto;" onchange="loadPersonal()" /> Expired</label>
+          <button class="btn" onclick="loadPersonal()">Refresh</button>
+          <button class="btn" onclick="gdprExport('personal')">Export Personal JSON</button>
+        </div>
+        <div id="personal-list"></div>
+      </section>
+
+      <!-- SHARED BRAIN -->
+      <section id="view-shared" class="hidden">
+        <div class="row" style="margin-bottom:12px;">
+          <input id="s-search" placeholder="Search shared company brain (permission-enforced)..." style="max-width:420px;" oninput="debounceSearch('shared')" />
+          <select id="s-mod-filter" style="max-width:140px;" onchange="loadShared()">
+            <option value="">All media</option><option value="text">text</option><option value="image">image</option><option value="video">video</option><option value="audio">audio</option><option value="document">document</option>
+          </select>
+          <input id="s-as-of" type="date" title="Point-in-time search (as of date)" style="max-width:155px;" onchange="loadShared()" />
+          <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;"><input type="checkbox" id="s-expired" style="width:auto;" onchange="loadShared()" /> Expired</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+            <input type="checkbox" id="s-superseded" style="width:auto;" onchange="loadShared()" /> Include superseded history
+          </label>
+          <button class="btn" onclick="loadShared()">Refresh</button>
+        </div>
+        <div id="shared-list"></div>
+      </section>
+
+      <!-- PROMOTION GATE -->
+      <section id="view-gate" class="hidden">
+        <div class="card">
+          <h2>Promotion Queue</h2>
+          <p style="color:var(--muted);margin-top:0;">Everything starts private. Knowledge enters the shared company brain only via deliberate rule or human approval, carrying original source permissions and provenance.</p>
+          <div id="promo-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Promotion Rules</h2>
+          <div id="rules-list" style="margin-bottom:14px;"></div>
+          <div id="add-rule-box" class="hidden" style="border-top:1px solid var(--border);padding-top:12px;">
+            <h3>Add Rule (Admin)</h3>
+            <div class="row">
+              <div class="field"><label>Name</label><input id="r-name" placeholder="Auto-promote public SOPs from admins" /></div>
+              <div class="field" style="max-width:130px;"><label>Priority</label><input id="r-prio" type="number" value="50" /></div>
+              <div class="field" style="max-width:170px;"><label>Action</label>
+                <select id="r-action">
+                  <option value="require_review">require_review</option>
+                  <option value="auto_approve">auto_approve</option>
+                  <option value="block">block</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="field"><label>Match Tags (any, comma-sep)</label><input id="r-tags" placeholder="sop, handbook" /></div>
+              <div class="field"><label>Match Sensitivities (comma-sep)</label><input id="r-sens" placeholder="public" /></div>
+              <div class="field"><label>Match Roles (comma-sep)</label><input id="r-roles" placeholder="admin, gardener" /></div>
+            </div>
+            <button class="btn primary" onclick="createRule()">Add Promotion Rule</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADMIN / TEAM / MCP / GDPR -->
+      <section id="view-admin" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Connect Any MCP Agent</h2>
+            <p style="color:var(--muted);margin-top:0;">Streamable HTTP endpoint (Claude, Cursor, internal agents):</p>
+            <pre class="code" id="mcp-snippet"></pre>
+            <button class="btn" onclick="issueMyToken()">Issue New API Token</button>
+            <div id="my-tokens" style="margin-top:12px;"></div>
+          </div>
+
+          <div class="card">
+            <h2>BYOK Embeddings (Model-Agnostic)</h2>
+            <p style="color:var(--muted);margin-top:0;">FTS5 keyword search works out of the box with zero API keys. Optionally attach your own embedding key for hybrid semantic search.</p>
+            <div class="row">
+              <div class="field"><label>Provider</label>
+                <select id="emb-provider">
+                  <option value="openai">openai</option><option value="mistral">mistral</option>
+                  <option value="ollama">ollama</option><option value="custom">custom</option>
+                </select>
+              </div>
+              <div class="field"><label>Model</label><input id="emb-model" placeholder="text-embedding-3-small" /></div>
+            </div>
+            <div class="field"><label>Base URL (optional override)</label><input id="emb-url" placeholder="https://api.openai.com/v1/embeddings" /></div>
+            <div class="field"><label>API Key (BYOK, stored masked)</label><input id="emb-key" type="password" placeholder="sk-... (leave blank to keep existing)" /></div>
+            <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
+              <input type="checkbox" id="emb-enabled" style="width:auto;" /> Enable BYOK semantic embeddings
+            </label>
+            <div style="border-top:1px solid var(--border);margin:12px 0;padding-top:10px;">
+              <h3>Optional BYOK Cross-Encoder Reranker (Cohere / Jina / Voyage)</h3>
+              <div class="row">
+                <div class="field"><label>Rerank URL</label><input id="rr-url" placeholder="https://api.cohere.com/v2/rerank" /></div>
+                <div class="field"><label>Rerank Model</label><input id="rr-model" placeholder="rerank-v3.5" /></div>
+              </div>
+              <div class="field"><label>Rerank API Key (BYOK)</label><input id="rr-key" type="password" placeholder="leave blank to keep existing" /></div>
+              <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="rr-enabled" style="width:auto;" /> Enable cross-encoder reranking
+              </label>
+            </div>
+            <button class="btn primary" onclick="saveEmbeddings()">Save Embedding Settings</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Users &amp; Team Access</h2>
+          <div id="users-list" style="margin-bottom:14px;"></div>
+          <div id="add-user-box" class="hidden" style="border-top:1px solid var(--border);padding-top:12px;">
+            <h3>Add Employee (Admin)</h3>
+            <div class="row">
+              <div class="field"><label>Email</label><input id="u-email" placeholder="alex@company.se" /></div>
+              <div class="field"><label>Name</label><input id="u-name" placeholder="Alex Lind" /></div>
+              <div class="field" style="max-width:150px;"><label>Role</label>
+                <select id="u-role">
+                  <option value="member">member</option><option value="gardener">gardener</option>
+                  <option value="intern">intern</option><option value="admin">admin</option>
+                </select>
+              </div>
+              <div class="field"><label>Teams (comma-sep)</label><input id="u-teams" placeholder="engineering, ops" /></div>
+            </div>
+            <button class="btn primary" onclick="createUser()">Create User &amp; Personal Brain</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Data Ownership &amp; GDPR</h2>
+          <p style="color:var(--muted);margin-top:0;">Every personal brain and shared brain lives in its own isolated SQLite/Turso database.</p>
+          <div class="row">
+            <button class="btn" onclick="gdprExport('personal')">Export My Personal Brain (JSON)</button>
+            <button class="btn" id="btn-export-shared" onclick="gdprExport('shared')">Export Shared Brain (Admin)</button>
+            <button class="btn danger" onclick="gdprDeletePersonal()">Delete My Personal Brain DB</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <script>
+    let TOKEN = localStorage.getItem('kerna_token') || '';
+    let STATUS = null;
+    let searchTimers = {};
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function toast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toast-root').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + TOKEN,
+          ...(opts.headers || {})
+        }
+      });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+      return data;
+    }
+
+    function signIn() {
+      const t = document.getElementById('token-input').value.trim();
+      if (!t) return;
+      TOKEN = t;
+      localStorage.setItem('kerna_token', t);
+      boot();
+    }
+
+    function signOut() {
+      TOKEN = '';
+      localStorage.removeItem('kerna_token');
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('auth-view').classList.remove('hidden');
+      document.getElementById('user-bar').innerHTML = '';
+      document.getElementById('org-badge').textContent = 'Not signed in';
+    }
+
+    function switchTab(name) {
+      ['personal','shared','gate','admin'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'personal') loadPersonal();
+      if (name === 'shared') loadShared();
+      if (name === 'gate') { loadPromotions(); loadRules(); }
+      if (name === 'admin') { loadAdmin(); }
+    }
+
+    async function boot() {
+      if (!TOKEN) { signOut(); return; }
+      try {
+        STATUS = await api('/api/status');
+        document.getElementById('auth-view').classList.add('hidden');
+        document.getElementById('app-view').classList.remove('hidden');
+        renderHeader();
+        await loadPersonal();
+      } catch (e) {
+        toast('Sign-in failed: ' + e.message);
+        signOut();
+      }
+    }
+
+    function renderHeader() {
+      const u = STATUS.user;
+      document.getElementById('org-badge').textContent = STATUS.org.name;
+      document.getElementById('user-bar').innerHTML = `
+        <span class="pill">${esc(u.name)} (${esc(u.role)})</span>
+        <span class="pill">teams: ${esc(u.teams.join(', ') || 'none')}</span>
+        <button class="btn" onclick="signOut()">Sign out</button>
+      `;
+      document.getElementById('gate-count').textContent = STATUS.pending_promotions_count;
+      document.getElementById('stats-bar').innerHTML = `
+        <div class="stat"><div class="label">Personal Memories (Active)</div><div class="val">${STATUS.personal_active_count}</div></div>
+        <div class="stat"><div class="label">Shared Accessible</div><div class="val">${STATUS.shared_accessible_count}</div></div>
+        <div class="stat"><div class="label">Pending Promotions</div><div class="val">${STATUS.pending_promotions_count}</div></div>
+        <div class="stat"><div class="label">Search Mode</div><div class="val" style="font-size:15px;margin-top:7px;">${STATUS.embeddings_enabled ? 'Hybrid (FTS5 + BYOK)' : 'FTS5 Local'}</div></div>
+      `;
+      const isAdmin = u.role === 'admin';
+      document.getElementById('add-rule-box').classList.toggle('hidden', !isAdmin);
+      document.getElementById('add-user-box').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btn-export-shared').classList.toggle('hidden', !isAdmin);
+    }
+
+    async function refreshStatus() {
+      STATUS = await api('/api/status');
+      renderHeader();
+    }
+
+    function renderMemoryCard(m, isPersonal, breakdown = null) {
+      const sens = m.permissions?.sensitivity || 'team';
+      const teams = (m.permissions?.allowed_teams || []).join(', ');
+      const tags = (m.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join(' ');
+      const mods = (m.modalities || ['text']).map(md => `<span class="pill">${esc(md)}</span>`).join(' ');
+      const horizon = m.time_horizon?.horizon || 'tactical';
+      const validUntil = m.time_horizon?.valid_until ? ` · until ${new Date(m.time_horizon.valid_until).toISOString().slice(0,10)}` : '';
+      const supBadge = m.status === 'superseded' ? `<span class="pill superseded">superseded</span>` : '';
+      const tStatus = breakdown?.temporal_status && breakdown.temporal_status !== 'active'
+        ? `<span class="pill ${breakdown.temporal_status === 'expired' ? 'restricted' : 'pending'}">${esc(breakdown.temporal_status)}</span>` : '';
+      const mediaHtml = (m.blocks || []).filter(b => b.modality !== 'text').map(b => {
+        const label = b.filename || b.caption || b.mime_type;
+        const link = b.uri ? `<a href="${esc(b.uri)}" target="_blank" style="color:var(--accent);">${esc(b.uri)}</a>` : (b.blob_sha256 ? `<code>blob:${esc(b.blob_sha256.slice(0,12))}</code>` : '');
+        return `<div class="pill" style="margin:4px 4px 0 0;">${esc(b.modality)}: ${esc(label)} ${link}</div>`;
+      }).join('');
+      const snippetHtml = breakdown?.matched_snippet && breakdown.matched_snippet !== m.content
+        ? `<div style="font-size:12px;color:var(--accent);margin:4px 0;">Matched passage: "${esc(breakdown.matched_snippet.slice(0,220))}"</div>` : '';
+      return `
+        <div class="card">
+          <div class="space-between">
+            <div>
+              <div class="mem-title">${esc(m.title)}</div>
+              <div class="row" style="gap:6px;margin-bottom:6px;">
+                <span class="pill">${esc(m.kind)}</span>
+                <span class="pill">${esc(horizon)}${esc(validUntil)}</span>
+                ${mods}
+                <span class="pill ${esc(sens)}">${esc(sens)}${teams ? ': ' + esc(teams) : ''}</span>
+                ${tStatus}
+                ${supBadge}
+                ${tags}
+              </div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn" onclick="openHistory('${esc(m.id)}','${esc(m.scope)}')">Provenance</button>
+              ${isPersonal ? `<button class="btn good" onclick="openPromoteModal('${esc(m.id)}')">Promote → Shared</button>` : ''}
+              ${isPersonal ? `<button class="btn danger" onclick="deletePersonal('${esc(m.id)}')">Delete</button>` : ''}
+            </div>
+          </div>
+          ${snippetHtml}
+          <div class="mem-body">${esc(m.content)}</div>
+          ${mediaHtml ? `<div style="margin-bottom:8px;">${mediaHtml}</div>` : ''}
+          <div class="meta">
+            <span>id: <code>${esc(m.id)}</code></span>
+            <span>by: ${esc(m.provenance.created_by_name)}</span>
+            <span>source: ${esc(m.provenance.source)}</span>
+            <span>updated: ${new Date(m.provenance.updated_at).toLocaleString()}</span>
+            ${m.provenance.promoted_by_name ? `<span>promoted by: ${esc(m.provenance.promoted_by_name)}</span>` : ''}
+            ${m.provenance.change_reason ? `<span>reason: ${esc(m.provenance.change_reason)}</span>` : ''}
+            ${breakdown ? `<span>temporal×${breakdown.temporal.toFixed(2)}</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function debounceSearch(scope) {
+      clearTimeout(searchTimers[scope]);
+      searchTimers[scope] = setTimeout(() => scope === 'personal' ? loadPersonal() : loadShared(), 220);
+    }
+
+    async function loadPersonal() {
+      const q = document.getElementById('p-search').value.trim();
+      const mod = document.getElementById('p-mod-filter').value;
+      const asOfDate = document.getElementById('p-as-of').value;
+      const incExp = document.getElementById('p-expired').checked;
+      let items = [];
+      if (q || mod || asOfDate || incExp) {
+        const params = new URLSearchParams({ scope: 'personal', q, include_expired: String(incExp) });
+        if (mod) params.set('modality', mod);
+        if (asOfDate) params.set('as_of', asOfDate + 'T12:00:00Z');
+        const data = await api('/api/memories/search?' + params.toString());
+        items = data.results.map(r => ({ m: r.memory, b: r.breakdown }));
+      } else {
+        const data = await api('/api/memories/personal');
+        items = data.memories.map(m => ({ m, b: null }));
+      }
+      document.getElementById('personal-list').innerHTML = items.length
+        ? items.map(x => renderMemoryCard(x.m, true, x.b)).join('')
+        : '<div class="card" style="color:var(--muted);">No personal memories yet.</div>';
+    }
+
+    async function loadShared() {
+      const q = document.getElementById('s-search').value.trim();
+      const inc = document.getElementById('s-superseded').checked;
+      const mod = document.getElementById('s-mod-filter').value;
+      const asOfDate = document.getElementById('s-as-of').value;
+      const incExp = document.getElementById('s-expired').checked;
+      let items = [];
+      if (q || mod || asOfDate || incExp) {
+        const params = new URLSearchParams({ scope: 'shared', q, include_superseded: String(inc), include_expired: String(incExp) });
+        if (mod) params.set('modality', mod);
+        if (asOfDate) params.set('as_of', asOfDate + 'T12:00:00Z');
+        const data = await api('/api/memories/search?' + params.toString());
+        items = data.results.map(r => ({ m: r.memory, b: r.breakdown }));
+      } else {
+        const data = await api(`/api/memories/shared?include_superseded=${inc}`);
+        items = data.memories.map(m => ({ m, b: null }));
+      }
+      document.getElementById('shared-list').innerHTML = items.length
+        ? items.map(x => renderMemoryCard(x.m, false, x.b)).join('')
+        : '<div class="card" style="color:var(--muted);">No accessible shared memories yet. Promote a personal memory to populate the shared brain.</div>';
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result || ''));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(file);
+      });
+    }
+
+    async function createPersonal() {
+      const title = document.getElementById('p-title').value.trim();
+      const content = document.getElementById('p-content').value.trim();
+      const kind = document.getElementById('p-kind').value;
+      const sensitivity = document.getElementById('p-sens').value;
+      const tags = document.getElementById('p-tags').value.split(',').map(s => s.trim()).filter(Boolean);
+      const allowed_teams = document.getElementById('p-teams').value.split(',').map(s => s.trim()).filter(Boolean);
+      const source = document.getElementById('p-source').value.trim() || 'manual';
+      const horizon = document.getElementById('p-horizon').value || null;
+      const vf = document.getElementById('p-valid-from').value;
+      const vu = document.getElementById('p-valid-until').value;
+      const rb = document.getElementById('p-review-by').value;
+      const time_horizon = (horizon || vf || vu || rb) ? {
+        horizon,
+        valid_from: vf ? vf + 'T00:00:00Z' : null,
+        valid_until: vu ? vu + 'T23:59:59Z' : null,
+        review_by: rb ? rb + 'T23:59:59Z' : null,
+      } : null;
+
+      const blocks = [];
+      const fileEl = document.getElementById('p-file');
+      const caption = document.getElementById('p-media-caption').value.trim() || null;
+      const mediaUri = document.getElementById('p-media-uri').value.trim() || null;
+      if (fileEl.files && fileEl.files[0]) {
+        const f = fileEl.files[0];
+        const data_base64 = await readFileAsBase64(f);
+        const mime = f.type || 'application/octet-stream';
+        const modality = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('text/') ? 'text' : 'document';
+        blocks.push({ modality, mime_type: mime, filename: f.name, caption, text: caption, data_base64 });
+      } else if (mediaUri) {
+        const isVid = /\.(mp4|mov|webm|mkv)(\?|$)/i.test(mediaUri);
+        const isImg = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(mediaUri);
+        blocks.push({
+          modality: isVid ? 'video' : (isImg ? 'image' : 'document'),
+          mime_type: isVid ? 'video/mp4' : (isImg ? 'image/png' : 'application/octet-stream'),
+          uri: mediaUri, caption, text: caption
+        });
+      }
+      try {
+        await api('/api/memories/personal', {
+          method: 'POST',
+          body: JSON.stringify({ title, content, blocks, time_horizon, kind, sensitivity, tags, allowed_teams, source })
+        });
+        document.getElementById('p-title').value = '';
+        document.getElementById('p-content').value = '';
+        document.getElementById('p-tags').value = '';
+        fileEl.value = '';
+        document.getElementById('p-media-caption').value = '';
+        document.getElementById('p-media-uri').value = '';
+        toast('Saved to Personal Brain');
+        await refreshStatus();
+        await loadPersonal();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deletePersonal(id) {
+      if (!confirm('Delete this personal memory?')) return;
+      try {
+        await api('/api/memories/personal/' + encodeURIComponent(id), { method: 'DELETE' });
+        toast('Deleted');
+        await refreshStatus();
+        await loadPersonal();
+      } catch (e) { toast(e.message); }
+    }
+
+    function openPromoteModal(memId) {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-bg" onclick="if(event.target===this)closeModal()">
+          <div class="modal">
+            <h2>Promote to Shared Company Brain</h2>
+            <p style="color:var(--muted);margin-top:0;">Source permissions are preserved at write time. Unless an explicit auto-approve rule matches, this enters the Promotion Gate for human review.</p>
+            <div class="field"><label>Visibility / Sensitivity in Shared Brain</label>
+              <select id="pm-sens">
+                <option value="team">team (scoped to allowed teams)</option>
+                <option value="public">public (all employees)</option>
+                <option value="restricted">restricted (strict team/role only, never interns)</option>
+              </select>
+            </div>
+            <div class="field"><label>Allowed Teams (comma-separated, leave blank to keep original)</label>
+              <input id="pm-teams" placeholder="engineering, ops" />
+            </div>
+            <div class="field"><label>Supersedes Shared Memory ID (optional)</label>
+              <input id="pm-sup" placeholder="shm_..." />
+            </div>
+            <div class="field"><label>Change Reason / Why promote?</label>
+              <input id="pm-reason" placeholder="Updated policy approved in Monday sync" />
+            </div>
+            <div class="row">
+              <button class="btn good" onclick="submitPromotion('${esc(memId)}')">Submit to Promotion Gate</button>
+              <button class="btn" onclick="closeModal()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+    async function submitPromotion(memId) {
+      const sensitivity = document.getElementById('pm-sens').value;
+      const teamsRaw = document.getElementById('pm-teams').value.trim();
+      const allowed_teams = teamsRaw ? teamsRaw.split(',').map(s => s.trim()).filter(Boolean) : null;
+      const supersedes_shared_id = document.getElementById('pm-sup').value.trim() || null;
+      const change_reason = document.getElementById('pm-reason').value.trim() || null;
+      try {
+        const data = await api('/api/promotions', {
+          method: 'POST',
+          body: JSON.stringify({
+            personal_memory_id: memId,
+            sensitivity,
+            allowed_teams,
+            supersedes_shared_id,
+            change_reason
+          })
+        });
+        closeModal();
+        toast('Promotion status: ' + data.promotion.status);
+        await refreshStatus();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function openHistory(id, scope) {
+      try {
+        const data = await api(`/api/memories/${encodeURIComponent(id)}?scope=${encodeURIComponent(scope)}`);
+        const items = data.history.map((h, i) => `
+          <div class="card" style="background:var(--bg);">
+            <div class="space-between">
+              <strong>v${i + 1}: ${esc(h.title)}</strong>
+              <span class="pill ${h.status === 'superseded' ? 'superseded' : 'public'}">${esc(h.status)}</span>
+            </div>
+            <div class="mem-body">${esc(h.content)}</div>
+            <div class="meta">
+              <span>id: <code>${esc(h.id)}</code></span>
+              <span>author: ${esc(h.provenance.created_by_name)}</span>
+              <span>at: ${new Date(h.provenance.created_at).toLocaleString()}</span>
+              ${h.provenance.change_reason ? `<span>why changed: ${esc(h.provenance.change_reason)}</span>` : ''}
+              ${h.provenance.promoted_by_name ? `<span>approved by: ${esc(h.provenance.promoted_by_name)}</span>` : ''}
+            </div>
+          </div>
+        `).join('');
+        document.getElementById('modal-root').innerHTML = `
+          <div class="modal-bg" onclick="if(event.target===this)closeModal()">
+            <div class="modal">
+              <div class="space-between"><h2>Provenance &amp; Change History</h2><button class="btn" onclick="closeModal()">Close</button></div>
+              ${items}
+            </div>
+          </div>
+        `;
+      } catch (e) { toast(e.message); }
+    }
+
+    async function loadPromotions() {
+      const data = await api('/api/promotions');
+      const canReview = ['admin','gardener'].includes(STATUS.user.role);
+      document.getElementById('promo-list').innerHTML = data.promotions.length ? data.promotions.map(p => `
+        <div class="card" style="background:var(--bg);">
+          <div class="space-between">
+            <div>
+              <div class="mem-title">${esc(p.title)}</div>
+              <div class="row" style="gap:6px;">
+                <span class="pill ${p.status === 'pending' ? 'pending' : (p.status.includes('approved') ? 'public' : 'restricted')}">${esc(p.status)}</span>
+                <span class="pill ${esc(p.permissions.sensitivity)}">${esc(p.permissions.sensitivity)}${p.permissions.allowed_teams.length ? ': ' + esc(p.permissions.allowed_teams.join(', ')) : ''}</span>
+                <span class="pill">proposed by ${esc(p.proposer_name)}</span>
+              </div>
+            </div>
+            ${p.status === 'pending' && canReview ? `
+              <div class="row" style="gap:6px;">
+                <button class="btn good" onclick="reviewPromo('${esc(p.id)}', true)">Approve</button>
+                <button class="btn danger" onclick="reviewPromo('${esc(p.id)}', false)">Reject</button>
+              </div>
+            ` : ''}
+          </div>
+          <div class="mem-body">${esc(p.content)}</div>
+          <div class="meta">
+            <span>id: <code>${esc(p.id)}</code></span>
+            ${p.supersedes_shared_id ? `<span>replaces: <code>${esc(p.supersedes_shared_id)}</code></span>` : ''}
+            ${p.change_reason ? `<span>reason: ${esc(p.change_reason)}</span>` : ''}
+            ${p.review_note ? `<span>review note: ${esc(p.review_note)}</span>` : ''}
+          </div>
+        </div>
+      `).join('') : '<div style="color:var(--muted);">No promotion requests yet.</div>';
+    }
+
+    async function reviewPromo(id, approve) {
+      const note = prompt(approve ? 'Optional approval note:' : 'Reason for rejection:') || null;
+      try {
+        await api(`/api/promotions/${encodeURIComponent(id)}/review`, {
+          method: 'POST',
+          body: JSON.stringify({ approve, note })
+        });
+        toast(approve ? 'Promoted into Shared Brain' : 'Promotion rejected');
+        await refreshStatus();
+        await loadPromotions();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function loadRules() {
+      const data = await api('/api/rules');
+      const isAdmin = STATUS.user.role === 'admin';
+      document.getElementById('rules-list').innerHTML = data.rules.map(r => `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div class="space-between">
+            <div>
+              <strong>[P${r.priority}] ${esc(r.name)}</strong>
+              <span class="pill ${r.action === 'block' ? 'restricted' : (r.action === 'auto_approve' ? 'public' : 'pending')}">${esc(r.action)}</span>
+              <div style="color:var(--muted);font-size:12px;margin-top:4px;">${esc(r.description || '')}</div>
+              <div class="meta" style="margin-top:4px;">
+                ${r.match_tags_any.length ? `<span>tags: ${esc(r.match_tags_any.join(', '))}</span>` : ''}
+                ${r.match_sensitivities.length ? `<span>sensitivity: ${esc(r.match_sensitivities.join(', '))}</span>` : ''}
+                ${r.match_roles.length ? `<span>roles: ${esc(r.match_roles.join(', '))}</span>` : ''}
+              </div>
+            </div>
+            ${isAdmin ? `<button class="btn danger" onclick="deleteRule('${esc(r.id)}')">Delete</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function createRule() {
+      const name = document.getElementById('r-name').value.trim();
+      const priority = parseInt(document.getElementById('r-prio').value, 10) || 50;
+      const action = document.getElementById('r-action').value;
+      const match_tags_any = document.getElementById('r-tags').value.split(',').map(s => s.trim()).filter(Boolean);
+      const match_sensitivities = document.getElementById('r-sens').value.split(',').map(s => s.trim()).filter(Boolean);
+      const match_roles = document.getElementById('r-roles').value.split(',').map(s => s.trim()).filter(Boolean);
+      try {
+        await api('/api/rules', {
+          method: 'POST',
+          body: JSON.stringify({ name, priority, action, match_tags_any, match_sensitivities, match_roles })
+        });
+        document.getElementById('r-name').value = '';
+        toast('Rule added');
+        await loadRules();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deleteRule(id) {
+      try {
+        await api('/api/rules/' + encodeURIComponent(id), { method: 'DELETE' });
+        toast('Rule deleted');
+        await loadRules();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function loadAdmin() {
+      const origin = window.location.origin;
+      document.getElementById('mcp-snippet').textContent = JSON.stringify({
+        mcpServers: {
+          kerna: {
+            type: "streamable-http",
+            url: origin + "/mcp",
+            headers: { Authorization: "Bearer " + TOKEN.slice(0, 12) + "..." }
+          }
+        }
+      }, null, 2);
+
+      const [usersData, tokensData, embData] = await Promise.all([
+        api('/api/users'),
+        api('/api/tokens'),
+        api('/api/settings/embeddings')
+      ]);
+
+      document.getElementById('users-list').innerHTML = usersData.users.map(u => `
+        <div class="space-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+          <div>
+            <strong>${esc(u.name)}</strong> <span style="color:var(--muted);">${esc(u.email)}</span>
+            <span class="pill">${esc(u.role)}</span>
+            <span class="pill">teams: ${esc(u.teams.join(', ') || 'none')}</span>
+          </div>
+          <code style="color:var(--muted);font-size:12px;">${esc(u.id)}</code>
+        </div>
+      `).join('');
+
+      document.getElementById('my-tokens').innerHTML = tokensData.tokens.map(t => `
+        <div class="space-between" style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;">
+          <span><strong>${esc(t.label)}</strong> <code>${esc(t.prefix)}...</code></span>
+          <button class="btn danger" style="padding:3px 8px;font-size:11px;" onclick="revokeToken('${esc(t.id)}')">Revoke</button>
+        </div>
+      `).join('');
+
+      document.getElementById('emb-provider').value = embData.provider || 'openai';
+      document.getElementById('emb-model').value = embData.model || '';
+      document.getElementById('emb-url').value = embData.base_url || '';
+      document.getElementById('emb-enabled').checked = !!embData.enabled;
+      document.getElementById('rr-url').value = embData.rerank_url || '';
+      document.getElementById('rr-model').value = embData.rerank_model || '';
+      document.getElementById('rr-enabled').checked = !!embData.rerank_enabled;
+    }
+
+    async function issueMyToken() {
+      const label = prompt('Token label (e.g. cursor-laptop):', 'agent-token');
+      if (label === null) return;
+      try {
+        const data = await api('/api/tokens', { method: 'POST', body: JSON.stringify({ label }) });
+        prompt('Copy your new API token (shown once):', data.api_token);
+        await loadAdmin();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function revokeToken(id) {
+      try {
+        await api('/api/tokens/' + encodeURIComponent(id), { method: 'DELETE' });
+        toast('Token revoked');
+        await loadAdmin();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function createUser() {
+      const email = document.getElementById('u-email').value.trim();
+      const name = document.getElementById('u-name').value.trim();
+      const role = document.getElementById('u-role').value;
+      const teams = document.getElementById('u-teams').value.split(',').map(s => s.trim()).filter(Boolean);
+      try {
+        const data = await api('/api/users', {
+          method: 'POST',
+          body: JSON.stringify({ email, name, role, teams })
+        });
+        document.getElementById('u-email').value = '';
+        document.getElementById('u-name').value = '';
+        prompt(`User created! Initial API token for ${email} (copy now):`, data.api_token);
+        await loadAdmin();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function saveEmbeddings() {
+      const provider = document.getElementById('emb-provider').value;
+      const model = document.getElementById('emb-model').value.trim();
+      const base_url = document.getElementById('emb-url').value.trim();
+      const api_key = document.getElementById('emb-key').value.trim() || null;
+      const enabled = document.getElementById('emb-enabled').checked;
+      const rerank_url = document.getElementById('rr-url').value.trim();
+      const rerank_model = document.getElementById('rr-model').value.trim();
+      const rerank_api_key = document.getElementById('rr-key').value.trim() || null;
+      const rerank_enabled = document.getElementById('rr-enabled').checked;
+      try {
+        await api('/api/settings/embeddings', {
+          method: 'PUT',
+          body: JSON.stringify({ enabled, provider, base_url, model, api_key, rerank_enabled, rerank_url, rerank_model, rerank_api_key })
+        });
+        document.getElementById('emb-key').value = '';
+        document.getElementById('rr-key').value = '';
+        toast('BYOK embedding settings saved');
+        await refreshStatus();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function gdprExport(scope) {
+      try {
+        const data = await api('/api/gdpr/export/' + scope);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `kerna-${scope}-export-${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+        toast(`Exported ${data.memory_count} ${scope} memories`);
+      } catch (e) { toast(e.message); }
+    }
+
+    async function gdprDeletePersonal() {
+      if (!confirm('Permanently delete your isolated personal brain database file? This cannot be undone.')) return;
+      try {
+        await api('/api/gdpr/personal', { method: 'DELETE' });
+        toast('Personal brain database deleted');
+        await refreshStatus();
+        await loadPersonal();
+      } catch (e) { toast(e.message); }
+    }
+
+    boot();
+  </script>
+</body>
+</html>

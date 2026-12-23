@@ -1,0 +1,21 @@
+KERNA SOURCE-AVAILABLE LICENSE (DRAFT — REVIEW WITH LEGAL COUNSEL BEFORE PUBLIC RELEASE)
+
+Copyright (c) 2026 Kerna
+
+Kerna is source-available software, NOT OSI-approved open source software.
+
+1. Permitted Free Use
+   Anyone may view, download, compile, modify, and run this software free of charge
+   for personal use or internal use within their own organization.
+
+2. Commercial Restriction (Hosting, Deployment, Installation & Consulting)
+   Without a separate written commercial license or certified partner agreement from
+   Kerna, you may NOT charge any third party to:
+   - host or operate this software as a managed service (SaaS / hosted offering), or
+   - deploy, install, configure, integrate, or provide paid consulting services on
+     this software for another organization.
+
+3. Notice
+   Prior to public distribution, replace this draft text with counsel-reviewed
+   Business Source License 1.1 (BUSL-1.1) with an explicit Additional Use Grant or
+   Apache-2.0 + Commons Clause addendum matching the restrictions above.
