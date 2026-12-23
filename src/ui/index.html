@@ -1,125 +1,328 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Kerna — Shared Brain, Personal Brain</title>
   <style>
-    :root {
-      --bg: #0f1115;
-      --panel: #161922;
-      --panel-2: #1d2230;
-      --border: #2a3142;
-      --text: #e8ecf4;
-      --muted: #98a2b3;
-      --accent: #6ea8fe;
-      --accent-2: #4ade80;
-      --warn: #facc15;
-      --danger: #f87171;
-      --radius: 10px;
+    :root, [data-theme="light"] {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --panel-2: #f1f4f9;
+      --border: #e2e7f0;
+      --text: #111827;
+      --body-text: #334155;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --good: #059669;
+      --good-soft: #ecfdf5;
+      --good-border: #a7f3d0;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+      --shadow-lg: 0 14px 40px rgba(15, 23, 42, 0.12);
+      --radius: 12px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    [data-theme="dark"] {
+      --bg: #0d1016;
+      --panel: #151923;
+      --panel-2: #1c2230;
+      --border: #283143;
+      --text: #f1f5f9;
+      --body-text: #cbd5e1;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-hover: #3b82f6;
+      --accent-soft: #10203a;
+      --accent-border: #1e3a6e;
+      --good: #34d399;
+      --good-soft: #0d2a20;
+      --good-border: #1a543f;
+      --warn: #fbbf24;
+      --warn-soft: #2c220c;
+      --warn-border: #594414;
+      --danger: #f87171;
+      --danger-soft: #2d1316;
+      --danger-border: #63242a;
+      --code-bg: #0a0d12;
+      --code-text: #dbeafe;
+      --shadow: 0 1px 2px rgba(0,0,0,0.28);
+      --shadow-lg: 0 16px 44px rgba(0,0,0,0.55);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text);
-      line-height: 1.45; font-size: 14px;
+      line-height: 1.5; font-size: 14px; -webkit-font-smoothing: antialiased;
     }
     header {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 14px 22px; border-bottom: 1px solid var(--border); background: var(--panel);
-      position: sticky; top: 0; z-index: 10;
+      padding: 13px 24px; border-bottom: 1px solid var(--border); background: var(--panel);
+      position: sticky; top: 0; z-index: 15;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
-    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-2); display: inline-block; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.025em; }
+    .brand-mark {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: linear-gradient(135deg, #2563eb, #059669);
+      display: inline-flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 13px; font-weight: 800;
+    }
     .pill {
-      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
-      padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500;
+      padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--muted);
     }
-    .pill.public { color: var(--accent-2); border-color: #1f4d35; background: #10261b; }
-    .pill.team { color: var(--accent); border-color: #213e6e; background: #112038; }
-    .pill.restricted { color: var(--danger); border-color: #5e2226; background: #2b1215; }
-    .pill.pending { color: var(--warn); border-color: #594a16; background: #2b240c; }
+    .pill.public { color: var(--good); border-color: var(--good-border); background: var(--good-soft); }
+    .pill.team { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+    .pill.restricted { color: var(--danger); border-color: var(--danger-border); background: var(--danger-soft); }
+    .pill.pending { color: var(--warn); border-color: var(--warn-border); background: var(--warn-soft); }
     .pill.superseded { color: var(--muted); text-decoration: line-through; }
     nav {
-      display: flex; gap: 6px; padding: 10px 22px; border-bottom: 1px solid var(--border); background: var(--panel);
-      flex-wrap: wrap;
+      display: flex; gap: 6px; padding: 10px 24px; border-bottom: 1px solid var(--border);
+      background: var(--panel); flex-wrap: wrap;
     }
     nav button {
       background: transparent; border: 1px solid transparent; color: var(--muted);
-      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 13px;
+      padding: 7px 14px; border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 13px;
+      transition: all 0.12s ease;
     }
-    nav button.active { background: var(--panel-2); color: var(--text); border-color: var(--border); }
-    main { max-width: 1120px; margin: 22px auto; padding: 0 20px 60px; }
+    nav button:hover { color: var(--text); background: var(--panel-2); }
+    nav button.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); font-weight: 600; }
+    main { max-width: 1120px; margin: 24px auto; padding: 0 22px 64px; }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 16px 18px; margin-bottom: 14px;
+      padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
     }
     .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
     .space-between { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
-    .stat .label { color: var(--muted); font-size: 12px; }
-    .stat .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+    .stat .label { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .stat .val { font-size: 24px; font-weight: 700; margin-top: 3px; letter-spacing: -0.02em; }
     input, textarea, select {
-      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px; font-family: inherit; font-size: 13px;
+      width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-family: inherit; font-size: 13.5px;
+      transition: border-color 0.12s ease;
     }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
     textarea { min-height: 92px; resize: vertical; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    .field { margin-bottom: 10px; flex: 1; min-width: 140px; }
+    label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+    .field { margin-bottom: 12px; flex: 1; min-width: 140px; }
     button.btn {
-      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; font-weight: 500;
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.12s ease;
     }
-    button.btn:hover { border-color: var(--accent); }
-    button.btn.primary { background: #1e3a6e; border-color: #3563b8; color: #fff; }
-    button.btn.good { background: #143d27; border-color: #267048; color: #d8ffe7; }
-    button.btn.danger { background: #3f161a; border-color: #7d2c33; color: #ffd8db; }
-    .mem-title { font-weight: 600; font-size: 15px; margin: 0 0 6px; }
-    .mem-body { white-space: pre-wrap; color: #d0d7e6; margin: 8px 0 10px; font-size: 13px; }
+    button.btn:hover { border-color: var(--accent); background: var(--panel-2); }
+    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.btn.good { background: var(--good-soft); border-color: var(--good-border); color: var(--good); font-weight: 600; }
+    button.btn.good:hover { filter: brightness(0.96); }
+    button.btn.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    button.btn.lg { padding: 11px 18px; font-size: 14px; border-radius: 9px; }
+    .mem-title { font-weight: 650; font-size: 15px; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .mem-body { white-space: pre-wrap; color: var(--body-text); margin: 8px 0 10px; font-size: 13.5px; }
     .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
     pre.code {
-      background: #0b0d11; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12px; color: #cfe2ff;
+      background: var(--code-bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 13px; overflow-x: auto; font-family: var(--mono); font-size: 12px; color: var(--code-text);
     }
     .hidden { display: none !important; }
     .toast {
-      position: fixed; bottom: 18px; right: 18px; background: var(--panel-2);
-      border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.45); z-index: 99; max-width: 420px;
+      position: fixed; bottom: 20px; right: 20px; background: var(--panel);
+      border: 1px solid var(--accent-border); color: var(--text);
+      padding: 11px 16px; border-radius: 10px; font-weight: 500;
+      box-shadow: var(--shadow-lg); z-index: 99; max-width: 420px;
     }
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+      backdrop-filter: blur(2px);
     }
     .modal {
-      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 20px; width: 100%; max-width: 640px; max-height: 85vh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 22px 24px; width: 100%; max-width: 620px; max-height: 85vh; overflow-y: auto;
+      box-shadow: var(--shadow-lg);
     }
-    h2 { margin: 0 0 12px; font-size: 16px; }
-    h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+    h2 { margin: 0 0 12px; font-size: 16px; letter-spacing: -0.015em; }
+    h3 { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+
+    /* Landing / Auth Front Door */
+    .hero-wrap {
+      max-width: 1060px; margin: 44px auto 64px; padding: 0 22px;
+      display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 38px; align-items: start;
+    }
+    @media (max-width: 860px) { .hero-wrap { grid-template-columns: 1fr; margin-top: 24px; } }
+    .hero-kicker {
+      display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+      color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border);
+      padding: 4px 11px; border-radius: 999px; margin-bottom: 16px;
+    }
+    .hero-title {
+      font-size: 36px; line-height: 1.14; letter-spacing: -0.03em; margin: 0 0 14px; font-weight: 800;
+    }
+    .hero-sub { font-size: 16px; color: var(--body-text); margin: 0 0 24px; max-width: 520px; }
+    .pillars { display: grid; gap: 12px; margin-bottom: 26px; }
+    .pillar {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; box-shadow: var(--shadow);
+    }
+    .pillar-icon {
+      width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px;
+    }
+    .pillar strong { display: block; font-size: 14px; margin-bottom: 2px; }
+    .pillar span { font-size: 13px; color: var(--muted); }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--panel-2); padding: 4px; border-radius: 10px; margin-bottom: 18px;
+    }
+    .auth-tabs button {
+      border: 0; background: transparent; color: var(--muted); padding: 8px 10px;
+      border-radius: 7px; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .auth-tabs button.active { background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+    .divider {
+      display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 16px 0 12px;
+    }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    details.cli-toggle summary {
+      cursor: pointer; font-size: 12.5px; color: var(--muted); user-select: none;
+    }
+    details.cli-toggle[open] summary { margin-bottom: 10px; color: var(--text); }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand"><span class="brand-dot"></span> Kerna <span class="pill" id="org-badge">Not signed in</span></div>
-    <div class="row" id="user-bar"></div>
+    <div class="brand">
+      <span class="brand-mark">K</span>
+      <span>Kerna</span>
+      <span class="pill hidden" id="org-badge"></span>
+    </div>
+    <div class="row" style="gap:8px;">
+      <div class="row" id="user-bar" style="gap:8px;"></div>
+      <button class="btn" id="theme-btn" onclick="toggleTheme()" title="Toggle light/dark theme">Dark</button>
+    </div>
   </header>
 
-  <main id="auth-view" class="hidden" style="max-width:480px;margin-top:60px;">
-    <div class="card">
-      <h2>Sign in to Kerna</h2>
-      <p style="color:var(--muted);margin-top:0;">Paste your Kerna API token (printed on first server startup or issued via <code>kerna token</code>).</p>
-      <div class="field">
-        <label>Bearer Token</label>
-        <input id="token-input" type="password" placeholder="krn_..." />
+  <!-- LANDING & AUTH FRONT DOOR -->
+  <section id="auth-view" class="hidden">
+    <div class="hero-wrap">
+      <div>
+        <div class="hero-kicker">Single-binary Rust · MCP Native · Isolated Databases</div>
+        <h1 class="hero-title">Shared brain, personal brain for company AI agents.</h1>
+        <p class="hero-sub">
+          Give every employee a private personal brain and connect company AI agents to one permission-safe shared brain—with zero cross-team leaks.
+        </p>
+        <div class="pillars">
+          <div class="pillar">
+            <div class="pillar-icon">1</div>
+            <div>
+              <strong>Private Personal Brain</strong>
+              <span>Every employee gets an isolated database for drafts, meeting notes, images, and videos.</span>
+            </div>
+          </div>
+          <div class="pillar">
+            <div class="pillar-icon">2</div>
+            <div>
+              <strong>The Promotion Gate</strong>
+              <span>Nothing enters the shared company brain silently—knowledge promotes only by rule or human review, keeping original permissions.</span>
+            </div>
+          </div>
+          <div class="pillar">
+            <div class="pillar-icon">3</div>
+            <div>
+              <strong>Time-Aware Multimodal Retrieval</strong>
+              <span>Connect Claude, Cursor, or internal bots over MCP with point-in-time validity and full provenance.</span>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn primary lg" id="demo-btn" onclick="launchDemo()">Try Interactive Demo →</button>
+          <span style="font-size:12.5px;color:var(--muted);">Pre-seeded isolated sandbox · no account needed</span>
+        </div>
       </div>
-      <button class="btn primary" onclick="signIn()">Sign in</button>
-    </div>
-  </main>
 
+      <div>
+        <!-- INVITE ACCEPTANCE CARD (shown automatically when ?invite=... is in URL) -->
+        <div class="card hidden" id="invite-card">
+          <span class="pill public" style="margin-bottom:10px;">Team Invitation</span>
+          <h2 id="invite-heading">Join your workspace</h2>
+          <p id="invite-sub" style="color:var(--muted);margin-top:0;font-size:13.5px;"></p>
+          <div class="field">
+            <label>Choose a password (8+ characters)</label>
+            <input id="inv-password" type="password" placeholder="At least 8 characters" />
+          </div>
+          <button class="btn primary lg" style="width:100%;" onclick="acceptInvite()">Set password &amp; enter Kerna</button>
+        </div>
+
+        <!-- STANDARD LOGIN / SIGNUP CARD -->
+        <div class="card" id="standard-auth-card">
+          <div class="auth-tabs">
+            <button id="auth-tab-login" class="active" onclick="setAuthMode('login')">Sign in</button>
+            <button id="auth-tab-signup" onclick="setAuthMode('signup')">Create workspace</button>
+          </div>
+
+          <form id="login-form" onsubmit="event.preventDefault(); loginPassword();">
+            <div class="field">
+              <label>Work email</label>
+              <input id="login-email" type="email" placeholder="you@company.se" required />
+            </div>
+            <div class="field">
+              <label>Password</label>
+              <input id="login-password" type="password" placeholder="••••••••" required />
+            </div>
+            <button class="btn primary lg" style="width:100%;" type="submit">Sign in</button>
+          </form>
+
+          <form id="signup-form" class="hidden" onsubmit="event.preventDefault(); signupWorkspace();">
+            <div class="field">
+              <label>Company / Workspace name</label>
+              <input id="su-org" placeholder="Nordic Ops AB" required />
+            </div>
+            <div class="field">
+              <label>Your name</label>
+              <input id="su-name" placeholder="Astrid Lind" required />
+            </div>
+            <div class="field">
+              <label>Work email</label>
+              <input id="su-email" type="email" placeholder="astrid@nordicops.se" required />
+            </div>
+            <div class="field">
+              <label>Password (8+ characters)</label>
+              <input id="su-password" type="password" placeholder="Create a strong password" required minlength="8" />
+            </div>
+            <button class="btn primary lg" style="width:100%;" type="submit">Create isolated workspace</button>
+          </form>
+
+          <div class="divider">or</div>
+          <details class="cli-toggle">
+            <summary>Sign in with a CLI / API bearer token</summary>
+            <div class="field" style="margin-bottom:8px;">
+              <input id="token-input" type="password" placeholder="krn_..." />
+            </div>
+            <button class="btn" style="width:100%;" onclick="signInWithToken()">Sign in with token</button>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION -->
   <div id="app-view" class="hidden">
     <nav>
       <button id="tab-personal" class="active" onclick="switchTab('personal')">Personal Brain</button>
@@ -137,7 +340,7 @@
           <h2>Add to Your Private Personal Brain</h2>
           <div class="row">
             <div class="field"><label>Title</label><input id="p-title" placeholder="Q4 renewal pricing rule..." /></div>
-            <div class="field" style="max-width:150px;"><label>Kind</label>
+            <div class="field" style="max-width:155px;"><label>Kind</label>
               <select id="p-kind">
                 <option value="note">note</option><option value="decision">decision</option>
                 <option value="sop">sop</option><option value="policy">policy</option>
@@ -145,7 +348,7 @@
                 <option value="preference">preference</option>
               </select>
             </div>
-            <div class="field" style="max-width:150px;"><label>Default Sensitivity</label>
+            <div class="field" style="max-width:165px;"><label>Default Sensitivity</label>
               <select id="p-sens">
                 <option value="team">team</option><option value="public">public</option><option value="restricted">restricted</option>
               </select>
@@ -153,7 +356,7 @@
           </div>
           <div class="field"><label>Content</label><textarea id="p-content" placeholder="Write the note, decision, SOP, or context..."></textarea></div>
           <div class="row">
-            <div class="field" style="max-width:165px;"><label>Time Horizon</label>
+            <div class="field" style="max-width:170px;"><label>Time Horizon</label>
               <select id="p-horizon">
                 <option value="">auto (by kind)</option>
                 <option value="ephemeral">ephemeral (~14d)</option>
@@ -163,13 +366,13 @@
               </select>
             </div>
             <div class="field"><label>Valid From (optional)</label><input id="p-valid-from" type="date" /></div>
-            <div class="field"><label>Valid Until / Expires (optional)</label><input id="p-valid-until" type="date" /></div>
+            <div class="field"><label>Valid Until / Expires</label><input id="p-valid-until" type="date" /></div>
             <div class="field"><label>Review By (optional)</label><input id="p-review-by" type="date" /></div>
           </div>
           <div class="row">
-            <div class="field"><label>Attach Image / Video / Audio / Doc (unified block)</label><input id="p-file" type="file" accept="image/*,video/*,audio/*,.pdf,.md,.txt" /></div>
-            <div class="field"><label>Media Caption / Transcript (searchable)</label><input id="p-media-caption" placeholder="Describe image or paste video transcript..." /></div>
-            <div class="field"><label>External Media URI (for large videos)</label><input id="p-media-uri" placeholder="https://... or s3://..." /></div>
+            <div class="field"><label>Attach Image / Video / Audio / Doc</label><input id="p-file" type="file" accept="image/*,video/*,audio/*,.pdf,.md,.txt" /></div>
+            <div class="field"><label>Media Caption / Transcript</label><input id="p-media-caption" placeholder="Describe image or paste video transcript..." /></div>
+            <div class="field"><label>External Media URI</label><input id="p-media-uri" placeholder="https://... or s3://..." /></div>
           </div>
           <div class="row">
             <div class="field"><label>Tags (comma-separated)</label><input id="p-tags" placeholder="pricing, sales, q4" /></div>
@@ -179,7 +382,7 @@
           <button class="btn primary" onclick="createPersonal()">Save to Personal Brain</button>
         </div>
 
-        <div class="row" style="margin-bottom:12px;">
+        <div class="row" style="margin-bottom:14px;">
           <input id="p-search" placeholder="Search personal brain..." style="max-width:340px;" oninput="debounceSearch('personal')" />
           <select id="p-mod-filter" style="max-width:140px;" onchange="loadPersonal()">
             <option value="">All media</option><option value="text">text</option><option value="image">image</option><option value="video">video</option><option value="audio">audio</option><option value="document">document</option>
@@ -187,14 +390,14 @@
           <input id="p-as-of" type="date" title="Point-in-time search (as of date)" style="max-width:155px;" onchange="loadPersonal()" />
           <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;"><input type="checkbox" id="p-expired" style="width:auto;" onchange="loadPersonal()" /> Expired</label>
           <button class="btn" onclick="loadPersonal()">Refresh</button>
-          <button class="btn" onclick="gdprExport('personal')">Export Personal JSON</button>
+          <button class="btn" onclick="gdprExport('personal')">Export JSON</button>
         </div>
         <div id="personal-list"></div>
       </section>
 
       <!-- SHARED BRAIN -->
       <section id="view-shared" class="hidden">
-        <div class="row" style="margin-bottom:12px;">
+        <div class="row" style="margin-bottom:14px;">
           <input id="s-search" placeholder="Search shared company brain (permission-enforced)..." style="max-width:420px;" oninput="debounceSearch('shared')" />
           <select id="s-mod-filter" style="max-width:140px;" onchange="loadShared()">
             <option value="">All media</option><option value="text">text</option><option value="image">image</option><option value="video">video</option><option value="audio">audio</option><option value="document">document</option>
@@ -202,7 +405,7 @@
           <input id="s-as-of" type="date" title="Point-in-time search (as of date)" style="max-width:155px;" onchange="loadShared()" />
           <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;"><input type="checkbox" id="s-expired" style="width:auto;" onchange="loadShared()" /> Expired</label>
           <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
-            <input type="checkbox" id="s-superseded" style="width:auto;" onchange="loadShared()" /> Include superseded history
+            <input type="checkbox" id="s-superseded" style="width:auto;" onchange="loadShared()" /> Superseded history
           </label>
           <button class="btn" onclick="loadShared()">Refresh</button>
         </div>
@@ -220,7 +423,7 @@
         <div class="card">
           <h2>Promotion Rules</h2>
           <div id="rules-list" style="margin-bottom:14px;"></div>
-          <div id="add-rule-box" class="hidden" style="border-top:1px solid var(--border);padding-top:12px;">
+          <div id="add-rule-box" class="hidden" style="border-top:1px solid var(--border);padding-top:14px;">
             <h3>Add Rule (Admin)</h3>
             <div class="row">
               <div class="field"><label>Name</label><input id="r-name" placeholder="Auto-promote public SOPs from admins" /></div>
@@ -248,15 +451,15 @@
         <div class="grid-2">
           <div class="card">
             <h2>Connect Any MCP Agent</h2>
-            <p style="color:var(--muted);margin-top:0;">Streamable HTTP endpoint (Claude, Cursor, internal agents):</p>
+            <p style="color:var(--muted);margin-top:0;">Streamable HTTP endpoint for Claude, Cursor, or internal bots:</p>
             <pre class="code" id="mcp-snippet"></pre>
-            <button class="btn" onclick="issueMyToken()">Issue New API Token</button>
+            <button class="btn" onclick="issueMyToken()">Issue New MCP Token</button>
             <div id="my-tokens" style="margin-top:12px;"></div>
           </div>
 
           <div class="card">
-            <h2>BYOK Embeddings (Model-Agnostic)</h2>
-            <p style="color:var(--muted);margin-top:0;">FTS5 keyword search works out of the box with zero API keys. Optionally attach your own embedding key for hybrid semantic search.</p>
+            <h2>BYOK Embeddings &amp; Reranker</h2>
+            <p style="color:var(--muted);margin-top:0;">FTS5 keyword search works out of the box with zero API keys. Optionally attach your own embedding &amp; reranker keys.</p>
             <div class="row">
               <div class="field"><label>Provider</label>
                 <select id="emb-provider">
@@ -272,7 +475,7 @@
               <input type="checkbox" id="emb-enabled" style="width:auto;" /> Enable BYOK semantic embeddings
             </label>
             <div style="border-top:1px solid var(--border);margin:12px 0;padding-top:10px;">
-              <h3>Optional BYOK Cross-Encoder Reranker (Cohere / Jina / Voyage)</h3>
+              <h3>Optional Cross-Encoder Reranker (Cohere / Jina / Voyage)</h3>
               <div class="row">
                 <div class="field"><label>Rerank URL</label><input id="rr-url" placeholder="https://api.cohere.com/v2/rerank" /></div>
                 <div class="field"><label>Rerank Model</label><input id="rr-model" placeholder="rerank-v3.5" /></div>
@@ -282,17 +485,17 @@
                 <input type="checkbox" id="rr-enabled" style="width:auto;" /> Enable cross-encoder reranking
               </label>
             </div>
-            <button class="btn primary" onclick="saveEmbeddings()">Save Embedding Settings</button>
+            <button class="btn primary" onclick="saveEmbeddings()">Save Retrieval Settings</button>
           </div>
         </div>
 
         <div class="card">
           <h2>Users &amp; Team Access</h2>
           <div id="users-list" style="margin-bottom:14px;"></div>
-          <div id="add-user-box" class="hidden" style="border-top:1px solid var(--border);padding-top:12px;">
-            <h3>Add Employee (Admin)</h3>
+          <div id="add-user-box" class="hidden" style="border-top:1px solid var(--border);padding-top:14px;">
+            <h3>Invite Employee (Admin)</h3>
             <div class="row">
-              <div class="field"><label>Email</label><input id="u-email" placeholder="alex@company.se" /></div>
+              <div class="field"><label>Work Email</label><input id="u-email" placeholder="alex@company.se" /></div>
               <div class="field"><label>Name</label><input id="u-name" placeholder="Alex Lind" /></div>
               <div class="field" style="max-width:150px;"><label>Role</label>
                 <select id="u-role">
@@ -302,17 +505,26 @@
               </div>
               <div class="field"><label>Teams (comma-sep)</label><input id="u-teams" placeholder="engineering, ops" /></div>
             </div>
-            <button class="btn primary" onclick="createUser()">Create User &amp; Personal Brain</button>
+            <button class="btn primary" onclick="createUser()">Create Employee &amp; Invite Link</button>
           </div>
         </div>
 
-        <div class="card">
-          <h2>Data Ownership &amp; GDPR</h2>
-          <p style="color:var(--muted);margin-top:0;">Every personal brain and shared brain lives in its own isolated SQLite/Turso database.</p>
-          <div class="row">
-            <button class="btn" onclick="gdprExport('personal')">Export My Personal Brain (JSON)</button>
-            <button class="btn" id="btn-export-shared" onclick="gdprExport('shared')">Export Shared Brain (Admin)</button>
-            <button class="btn danger" onclick="gdprDeletePersonal()">Delete My Personal Brain DB</button>
+        <div class="grid-2">
+          <div class="card">
+            <h2>Account Password</h2>
+            <p style="color:var(--muted);margin-top:0;">Set or update your email/password login for browser sign-in.</p>
+            <div class="field"><label>New Password (8+ characters)</label><input id="me-password" type="password" placeholder="••••••••" /></div>
+            <button class="btn primary" onclick="updateMyPassword()">Update Password</button>
+          </div>
+
+          <div class="card">
+            <h2>Data Ownership &amp; GDPR</h2>
+            <p style="color:var(--muted);margin-top:0;">Every personal brain and shared brain lives in its own isolated SQLite/Turso database.</p>
+            <div class="row">
+              <button class="btn" onclick="gdprExport('personal')">Export My Personal Brain</button>
+              <button class="btn" id="btn-export-shared" onclick="gdprExport('shared')">Export Shared Brain</button>
+              <button class="btn danger" onclick="gdprDeletePersonal()">Delete My Personal DB</button>
+            </div>
           </div>
         </div>
       </section>
@@ -325,7 +537,20 @@
   <script>
     let TOKEN = localStorage.getItem('kerna_token') || '';
     let STATUS = null;
+    let ACTIVE_INVITE = null;
     let searchTimers = {};
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('kerna_theme', theme);
+      const btn = document.getElementById('theme-btn');
+      if (btn) btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    }
+    applyTheme(localStorage.getItem('kerna_theme') || 'light');
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -337,6 +562,17 @@
       el.textContent = msg;
       document.getElementById('toast-root').appendChild(el);
       setTimeout(() => el.remove(), 3500);
+    }
+
+    async function publicPost(path, body) {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || ('HTTP ' + res.status));
+      return data;
     }
 
     async function api(path, opts = {}) {
@@ -354,12 +590,99 @@
       return data;
     }
 
-    function signIn() {
+    function setAuthMode(mode) {
+      document.getElementById('login-form').classList.toggle('hidden', mode !== 'login');
+      document.getElementById('signup-form').classList.toggle('hidden', mode !== 'signup');
+      document.getElementById('auth-tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('auth-tab-signup').classList.toggle('active', mode === 'signup');
+    }
+
+    async function loginPassword() {
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      try {
+        const data = await publicPost('/api/auth/login', { email, password });
+        TOKEN = data.api_token;
+        localStorage.setItem('kerna_token', TOKEN);
+        await boot();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function signupWorkspace() {
+      const org_name = document.getElementById('su-org').value.trim();
+      const name = document.getElementById('su-name').value.trim();
+      const email = document.getElementById('su-email').value.trim();
+      const password = document.getElementById('su-password').value;
+      try {
+        const data = await publicPost('/api/auth/signup', { org_name, name, email, password });
+        TOKEN = data.api_token;
+        localStorage.setItem('kerna_token', TOKEN);
+        toast('Workspace created');
+        await boot();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function launchDemo() {
+      const btn = document.getElementById('demo-btn');
+      btn.disabled = true;
+      btn.textContent = 'Spinning up isolated demo...';
+      try {
+        const data = await publicPost('/api/auth/demo', {});
+        TOKEN = data.api_token;
+        localStorage.setItem('kerna_token', TOKEN);
+        toast('Welcome to the Nordic Ops AB live demo');
+        await boot();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Try Interactive Demo →';
+      }
+    }
+
+    function signInWithToken() {
       const t = document.getElementById('token-input').value.trim();
       if (!t) return;
       TOKEN = t;
       localStorage.setItem('kerna_token', t);
       boot();
+    }
+
+    async function checkInviteInUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const inv = params.get('invite');
+      if (!inv) return false;
+      try {
+        const res = await fetch('/api/auth/invite/' + encodeURIComponent(inv));
+        if (!res.ok) throw new Error('Invite link is invalid or expired');
+        const info = await res.json();
+        ACTIVE_INVITE = inv;
+        document.getElementById('standard-auth-card').classList.add('hidden');
+        document.getElementById('invite-card').classList.remove('hidden');
+        document.getElementById('invite-heading').textContent = `Join ${info.org_name}`;
+        document.getElementById('invite-sub').textContent = `Hi ${info.name} (${info.email}) — set a password to activate your private personal brain (${info.role}${info.teams.length ? ', teams: ' + info.teams.join(', ') : ''}).`;
+        return true;
+      } catch (e) {
+        toast(e.message);
+        return false;
+      }
+    }
+
+    async function acceptInvite() {
+      const password = document.getElementById('inv-password').value;
+      try {
+        const data = await publicPost('/api/auth/accept-invite', {
+          invite_token: ACTIVE_INVITE,
+          password
+        });
+        TOKEN = data.api_token;
+        localStorage.setItem('kerna_token', TOKEN);
+        window.history.replaceState({}, '', '/');
+        document.getElementById('invite-card').classList.add('hidden');
+        document.getElementById('standard-auth-card').classList.remove('hidden');
+        toast('Welcome to Kerna!');
+        await boot();
+      } catch (e) { toast(e.message); }
     }
 
     function signOut() {
@@ -368,7 +691,7 @@
       document.getElementById('app-view').classList.add('hidden');
       document.getElementById('auth-view').classList.remove('hidden');
       document.getElementById('user-bar').innerHTML = '';
-      document.getElementById('org-badge').textContent = 'Not signed in';
+      document.getElementById('org-badge').classList.add('hidden');
     }
 
     function switchTab(name) {
@@ -383,6 +706,12 @@
     }
 
     async function boot() {
+      const hasInvite = await checkInviteInUrl();
+      if (hasInvite) {
+        document.getElementById('app-view').classList.add('hidden');
+        document.getElementById('auth-view').classList.remove('hidden');
+        return;
+      }
       if (!TOKEN) { signOut(); return; }
       try {
         STATUS = await api('/api/status');
@@ -391,25 +720,27 @@
         renderHeader();
         await loadPersonal();
       } catch (e) {
-        toast('Sign-in failed: ' + e.message);
+        toast('Session expired — please sign in');
         signOut();
       }
     }
 
     function renderHeader() {
       const u = STATUS.user;
-      document.getElementById('org-badge').textContent = STATUS.org.name;
+      const orgBadge = document.getElementById('org-badge');
+      orgBadge.textContent = STATUS.org.name;
+      orgBadge.classList.remove('hidden');
       document.getElementById('user-bar').innerHTML = `
-        <span class="pill">${esc(u.name)} (${esc(u.role)})</span>
+        <span class="pill">${esc(u.name)} · ${esc(u.role)}</span>
         <span class="pill">teams: ${esc(u.teams.join(', ') || 'none')}</span>
         <button class="btn" onclick="signOut()">Sign out</button>
       `;
       document.getElementById('gate-count').textContent = STATUS.pending_promotions_count;
       document.getElementById('stats-bar').innerHTML = `
-        <div class="stat"><div class="label">Personal Memories (Active)</div><div class="val">${STATUS.personal_active_count}</div></div>
+        <div class="stat"><div class="label">Personal Memories</div><div class="val">${STATUS.personal_active_count}</div></div>
         <div class="stat"><div class="label">Shared Accessible</div><div class="val">${STATUS.shared_accessible_count}</div></div>
         <div class="stat"><div class="label">Pending Promotions</div><div class="val">${STATUS.pending_promotions_count}</div></div>
-        <div class="stat"><div class="label">Search Mode</div><div class="val" style="font-size:15px;margin-top:7px;">${STATUS.embeddings_enabled ? 'Hybrid (FTS5 + BYOK)' : 'FTS5 Local'}</div></div>
+        <div class="stat"><div class="label">Search Engine</div><div class="val" style="font-size:15px;margin-top:8px;">${STATUS.embeddings_enabled ? 'Hybrid (FTS5 + BYOK)' : 'FTS5 + Temporal'}</div></div>
       `;
       const isAdmin = u.role === 'admin';
       document.getElementById('add-rule-box').classList.toggle('hidden', !isAdmin);
@@ -499,7 +830,7 @@
       }
       document.getElementById('personal-list').innerHTML = items.length
         ? items.map(x => renderMemoryCard(x.m, true, x.b)).join('')
-        : '<div class="card" style="color:var(--muted);">No personal memories yet.</div>';
+        : '<div class="card" style="color:var(--muted);">No personal memories yet — add your first note above or connect Claude/Cursor via MCP.</div>';
     }
 
     async function loadShared() {
@@ -631,6 +962,22 @@
 
     function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
 
+    function showCopyModal(title, subtitle, value) {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="modal-bg" onclick="if(event.target===this)closeModal()">
+          <div class="modal">
+            <h2>${esc(title)}</h2>
+            <p style="color:var(--muted);margin-top:0;">${esc(subtitle)}</p>
+            <div class="field"><input id="copy-modal-val" readonly value="${esc(value)}" /></div>
+            <div class="row">
+              <button class="btn primary" onclick="navigator.clipboard?.writeText(document.getElementById('copy-modal-val').value); toast('Copied to clipboard');">Copy</button>
+              <button class="btn" onclick="closeModal()">Done</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     async function submitPromotion(memId) {
       const sensitivity = document.getElementById('pm-sens').value;
       const teamsRaw = document.getElementById('pm-teams').value.trim();
@@ -658,7 +1005,7 @@
       try {
         const data = await api(`/api/memories/${encodeURIComponent(id)}?scope=${encodeURIComponent(scope)}`);
         const items = data.history.map((h, i) => `
-          <div class="card" style="background:var(--bg);">
+          <div class="card" style="background:var(--panel-2);box-shadow:none;">
             <div class="space-between">
               <strong>v${i + 1}: ${esc(h.title)}</strong>
               <span class="pill ${h.status === 'superseded' ? 'superseded' : 'public'}">${esc(h.status)}</span>
@@ -676,7 +1023,7 @@
         document.getElementById('modal-root').innerHTML = `
           <div class="modal-bg" onclick="if(event.target===this)closeModal()">
             <div class="modal">
-              <div class="space-between"><h2>Provenance &amp; Change History</h2><button class="btn" onclick="closeModal()">Close</button></div>
+              <div class="space-between" style="margin-bottom:12px;"><h2>Provenance &amp; Change History</h2><button class="btn" onclick="closeModal()">Close</button></div>
               ${items}
             </div>
           </div>
@@ -688,7 +1035,7 @@
       const data = await api('/api/promotions');
       const canReview = ['admin','gardener'].includes(STATUS.user.role);
       document.getElementById('promo-list').innerHTML = data.promotions.length ? data.promotions.map(p => `
-        <div class="card" style="background:var(--bg);">
+        <div class="card" style="background:var(--panel-2);box-shadow:none;">
           <div class="space-between">
             <div>
               <div class="mem-title">${esc(p.title)}</div>
@@ -733,12 +1080,12 @@
       const data = await api('/api/rules');
       const isAdmin = STATUS.user.role === 'admin';
       document.getElementById('rules-list').innerHTML = data.rules.map(r => `
-        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+        <div class="card" style="background:var(--panel-2);box-shadow:none;margin-bottom:8px;">
           <div class="space-between">
             <div>
               <strong>[P${r.priority}] ${esc(r.name)}</strong>
               <span class="pill ${r.action === 'block' ? 'restricted' : (r.action === 'auto_approve' ? 'public' : 'pending')}">${esc(r.action)}</span>
-              <div style="color:var(--muted);font-size:12px;margin-top:4px;">${esc(r.description || '')}</div>
+              <div style="color:var(--muted);font-size:12.5px;margin-top:4px;">${esc(r.description || '')}</div>
               <div class="meta" style="margin-top:4px;">
                 ${r.match_tags_any.length ? `<span>tags: ${esc(r.match_tags_any.join(', '))}</span>` : ''}
                 ${r.match_sensitivities.length ? `<span>sensitivity: ${esc(r.match_sensitivities.join(', '))}</span>` : ''}
@@ -794,20 +1141,25 @@
         api('/api/tokens'),
         api('/api/settings/embeddings')
       ]);
+      const isAdmin = STATUS.user.role === 'admin';
 
       document.getElementById('users-list').innerHTML = usersData.users.map(u => `
-        <div class="space-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
-          <div>
-            <strong>${esc(u.name)}</strong> <span style="color:var(--muted);">${esc(u.email)}</span>
+        <div class="space-between" style="padding:10px 0;border-bottom:1px solid var(--border);align-items:center;">
+          <div class="row" style="gap:8px;">
+            <strong>${esc(u.name)}</strong>
+            <span style="color:var(--muted);">${esc(u.email)}</span>
             <span class="pill">${esc(u.role)}</span>
             <span class="pill">teams: ${esc(u.teams.join(', ') || 'none')}</span>
           </div>
-          <code style="color:var(--muted);font-size:12px;">${esc(u.id)}</code>
+          <div class="row" style="gap:8px;">
+            ${isAdmin ? `<button class="btn" style="padding:4px 10px;font-size:12px;" onclick="copyInviteLink('${esc(u.id)}','${esc(u.email)}')">Invite Link</button>` : ''}
+            <code style="color:var(--muted);font-size:11.5px;">${esc(u.id)}</code>
+          </div>
         </div>
       `).join('');
 
       document.getElementById('my-tokens').innerHTML = tokensData.tokens.map(t => `
-        <div class="space-between" style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;">
+        <div class="space-between" style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;align-items:center;">
           <span><strong>${esc(t.label)}</strong> <code>${esc(t.prefix)}...</code></span>
           <button class="btn danger" style="padding:3px 8px;font-size:11px;" onclick="revokeToken('${esc(t.id)}')">Revoke</button>
         </div>
@@ -822,12 +1174,20 @@
       document.getElementById('rr-enabled').checked = !!embData.rerank_enabled;
     }
 
+    async function copyInviteLink(userId, email) {
+      try {
+        const data = await api(`/api/users/${encodeURIComponent(userId)}/invite`, { method: 'POST' });
+        const url = `${window.location.origin}/?invite=${encodeURIComponent(data.invite_token)}`;
+        showCopyModal(`Invite Link for ${email}`, 'Share this 7-day onboarding link so they can set their password and access their Personal Brain.', url);
+      } catch (e) { toast(e.message); }
+    }
+
     async function issueMyToken() {
-      const label = prompt('Token label (e.g. cursor-laptop):', 'agent-token');
+      const label = prompt('MCP token label (e.g. cursor-laptop):', 'mcp-agent');
       if (label === null) return;
       try {
         const data = await api('/api/tokens', { method: 'POST', body: JSON.stringify({ label }) });
-        prompt('Copy your new API token (shown once):', data.api_token);
+        showCopyModal('New MCP Agent Token', 'Shown once. Paste this into Claude Desktop, Cursor, or your MCP client config.', data.api_token);
         await loadAdmin();
       } catch (e) { toast(e.message); }
     }
@@ -852,8 +1212,18 @@
         });
         document.getElementById('u-email').value = '';
         document.getElementById('u-name').value = '';
-        prompt(`User created! Initial API token for ${email} (copy now):`, data.api_token);
+        const url = `${window.location.origin}/?invite=${encodeURIComponent(data.invite_token)}`;
+        showCopyModal(`Employee Created — Invite ${email}`, 'Send this one-click invite link so they can set their password and start using their isolated Personal Brain.', url);
         await loadAdmin();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function updateMyPassword() {
+      const password = document.getElementById('me-password').value;
+      try {
+        await api('/api/me/password', { method: 'POST', body: JSON.stringify({ password }) });
+        document.getElementById('me-password').value = '';
+        toast('Password updated');
       } catch (e) { toast(e.message); }
     }
 
@@ -874,7 +1244,7 @@
         });
         document.getElementById('emb-key').value = '';
         document.getElementById('rr-key').value = '';
-        toast('BYOK embedding settings saved');
+        toast('Retrieval settings saved');
         await refreshStatus();
       } catch (e) { toast(e.message); }
     }

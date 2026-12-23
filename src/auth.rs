@@ -13,11 +13,100 @@ pub fn generate_api_token() -> (String, String, String) {
     (raw, hash, prefix)
 }
 
+/// Generate a one-time onboarding invite token (`inv_<48 hex chars>`), returning `(raw, sha256_hex)`.
+pub fn generate_invite_token() -> (String, String) {
+    let mut bytes = [0u8; 24];
+    rand::rng().fill(&mut bytes);
+    let raw = format!("inv_{}", hex::encode(bytes));
+    let hash = hash_token(&raw);
+    (raw, hash)
+}
+
 /// Hash an existing token deterministically (SHA-256 hex).
 pub fn hash_token(raw: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(raw.as_bytes());
     hex::encode(hasher.finalize())
+}
+
+const PBKDF2_ITERATIONS: u32 = 100_000;
+
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut block_key = [0u8; 64];
+    if key.len() > 64 {
+        let mut h = Sha256::new();
+        h.update(key);
+        let digest = h.finalize();
+        block_key[..32].copy_from_slice(&digest);
+    } else {
+        block_key[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= block_key[i];
+        opad[i] ^= block_key[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+    let mut salt_block = Vec::with_capacity(salt.len() + 4);
+    salt_block.extend_from_slice(salt);
+    salt_block.extend_from_slice(&1u32.to_be_bytes());
+    let mut u = hmac_sha256(password, &salt_block);
+    let mut out = u;
+    for _ in 1..iterations {
+        u = hmac_sha256(password, &u);
+        for i in 0..32 {
+            out[i] ^= u[i];
+        }
+    }
+    out
+}
+
+/// Hash a user password using salted PBKDF2-HMAC-SHA256 (`pbkdf2_sha256$100000$<salt_hex>$<dk_hex>`).
+pub fn hash_password(password: &str) -> String {
+    let mut salt = [0u8; 16];
+    rand::rng().fill(&mut salt);
+    let dk = pbkdf2_hmac_sha256(password.as_bytes(), &salt, PBKDF2_ITERATIONS);
+    format!(
+        "pbkdf2_sha256${}${}${}",
+        PBKDF2_ITERATIONS,
+        hex::encode(salt),
+        hex::encode(dk)
+    )
+}
+
+/// Constant-time password verification against a stored `pbkdf2_sha256$...` hash.
+pub fn verify_password(password: &str, stored: &str) -> bool {
+    let parts: Vec<&str> = stored.split('$').collect();
+    if parts.len() != 4 || parts[0] != "pbkdf2_sha256" {
+        return false;
+    }
+    let Ok(iters) = parts[1].parse::<u32>() else {
+        return false;
+    };
+    let (Ok(salt), Ok(expected)) = (hex::decode(parts[2]), hex::decode(parts[3])) else {
+        return false;
+    };
+    if expected.len() != 32 || iters == 0 || iters > 1_000_000 {
+        return false;
+    }
+    let actual = pbkdf2_hmac_sha256(password.as_bytes(), &salt, iters);
+    let mut diff = 0u8;
+    for (a, b) in actual.iter().zip(expected.iter()) {
+        diff |= a ^ b;
+    }
+    diff == 0
 }
 
 /// Enforce source permissions when a user (or their AI agent) attempts to read a shared-brain memory.
@@ -154,5 +243,12 @@ mod tests {
             origin_source: "handbook".into(),
         };
         assert!(can_read_permissions(&intern, &perms, "u_ceo"));
+    }
+
+    #[test]
+    fn password_hash_and_verify_roundtrip() {
+        let h = hash_password("correct-horse-battery-staple");
+        assert!(verify_password("correct-horse-battery-staple", &h));
+        assert!(!verify_password("wrong-password", &h));
     }
 }

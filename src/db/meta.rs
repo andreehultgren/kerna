@@ -27,9 +27,19 @@ pub async fn init_schema(conn: &Connection) -> AppResult<()> {
             name TEXT NOT NULL,
             role TEXT NOT NULL,
             teams_json TEXT NOT NULL,
+            password_hash TEXT,
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_users_org ON users(org_id);
+
+        CREATE TABLE IF NOT EXISTS invite_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            org_id TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_invite_user ON invite_tokens(user_id);
 
         CREATE TABLE IF NOT EXISTS api_tokens (
             id TEXT PRIMARY KEY,
@@ -110,6 +120,7 @@ pub async fn init_schema(conn: &Connection) -> AppResult<()> {
     .await?;
     // Safe forward migrations for existing meta DBs
     for stmt in [
+        "ALTER TABLE users ADD COLUMN password_hash TEXT",
         "ALTER TABLE promotion_requests ADD COLUMN blocks_json TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE promotion_requests ADD COLUMN time_horizon_json TEXT NOT NULL DEFAULT '{}'",
         "ALTER TABLE embedding_configs ADD COLUMN rerank_enabled INTEGER NOT NULL DEFAULT 0",
@@ -272,8 +283,104 @@ pub async fn list_users_in_org(conn: &Connection, org_id: &str) -> AppResult<Vec
 pub async fn delete_user(conn: &Connection, user_id: &str) -> AppResult<()> {
     conn.execute("DELETE FROM api_tokens WHERE user_id = ?1", params![user_id])
         .await?;
+    conn.execute("DELETE FROM invite_tokens WHERE user_id = ?1", params![user_id])
+        .await?;
     conn.execute("DELETE FROM users WHERE id = ?1", params![user_id])
         .await?;
+    Ok(())
+}
+
+pub async fn set_user_password_hash(
+    conn: &Connection,
+    user_id: &str,
+    password_hash: &str,
+) -> AppResult<()> {
+    conn.execute(
+        "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+        params![password_hash, user_id],
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn get_user_with_password_by_email(
+    conn: &Connection,
+    email: &str,
+) -> AppResult<Option<(User, Option<String>)>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, org_id, email, name, role, teams_json, created_at, password_hash FROM users WHERE lower(email) = lower(?1)",
+            params![email],
+        )
+        .await?;
+    if let Some(row) = rows.next().await? {
+        let user = row_to_user(&row)?;
+        let pw: Option<String> = row.get(7)?;
+        Ok(Some((user, pw)))
+    } else {
+        Ok(None)
+    }
+}
+
+pub async fn insert_invite_token(
+    conn: &Connection,
+    token_hash: &str,
+    user_id: &str,
+    org_id: &str,
+    expires_at: DateTime<Utc>,
+) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO invite_tokens (token_hash, user_id, org_id, expires_at) VALUES (?1, ?2, ?3, ?4)",
+        params![token_hash, user_id, org_id, expires_at.to_rfc3339()],
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn get_valid_invite(
+    conn: &Connection,
+    token_hash: &str,
+) -> AppResult<Option<(User, Organization)>> {
+    let mut rows = conn
+        .query(
+            r#"
+            SELECT u.id, u.org_id, u.email, u.name, u.role, u.teams_json, u.created_at,
+                   o.id, o.name, o.slug, o.created_at, i.expires_at, i.used_at
+            FROM invite_tokens i
+            JOIN users u ON u.id = i.user_id
+            JOIN organizations o ON o.id = i.org_id
+            WHERE i.token_hash = ?1
+            "#,
+            params![token_hash],
+        )
+        .await?;
+    let Some(row) = rows.next().await? else {
+        return Ok(None);
+    };
+    let used_at: Option<String> = row.get(12)?;
+    if used_at.is_some() {
+        return Ok(None);
+    }
+    let expires_at = parse_ts(row.get(11)?);
+    if expires_at < Utc::now() {
+        return Ok(None);
+    }
+    let user = row_to_user(&row)?;
+    let org = Organization {
+        id: row.get(7)?,
+        name: row.get(8)?,
+        slug: row.get(9)?,
+        created_at: parse_ts(row.get(10)?),
+    };
+    Ok(Some((user, org)))
+}
+
+pub async fn mark_invite_used(conn: &Connection, token_hash: &str) -> AppResult<()> {
+    conn.execute(
+        "UPDATE invite_tokens SET used_at = ?1 WHERE token_hash = ?2",
+        params![Utc::now().to_rfc3339(), token_hash],
+    )
+    .await?;
     Ok(())
 }
 

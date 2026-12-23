@@ -36,6 +36,7 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
 
     let api_routes = Router::new()
         .route("/status", get(api_status))
+        .route("/me/password", post(api_set_password))
         .route("/memories/personal", get(api_list_personal).post(api_create_personal))
         .route("/memories/personal/{id}", delete(api_delete_personal))
         .route("/memories/shared", get(api_list_shared))
@@ -49,6 +50,7 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
         .route("/rules/{id}", delete(api_delete_rule))
         .route("/users", get(api_list_users).post(api_create_user))
         .route("/users/{id}", put(api_update_user))
+        .route("/users/{id}/invite", post(api_create_invite))
         .route("/tokens", get(api_list_tokens).post(api_create_token))
         .route("/tokens/{id}", delete(api_revoke_token))
         .route("/settings/embeddings", get(api_get_embeddings).put(api_update_embeddings))
@@ -60,6 +62,13 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
         .fallback_service(mcp_service)
         .layer(middleware::from_fn_with_state(state.clone(), require_bearer_auth));
 
+    let public_auth_routes = Router::new()
+        .route("/login", post(api_auth_login))
+        .route("/signup", post(api_auth_signup))
+        .route("/demo", post(api_auth_demo))
+        .route("/invite/{token}", get(api_auth_inspect_invite))
+        .route("/accept-invite", post(api_auth_accept_invite));
+
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -68,6 +77,7 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
     Router::new()
         .route("/", get(ui_index))
         .route("/healthz", get(healthz))
+        .nest("/api/auth", public_auth_routes)
         .nest("/api", api_routes)
         .nest("/mcp", mcp_route)
         .layer(cors)
@@ -84,6 +94,104 @@ async fn healthz() -> impl IntoResponse {
         "service": "kerna",
         "version": env!("CARGO_PKG_VERSION"),
     }))
+}
+
+#[derive(Deserialize)]
+struct LoginBody {
+    email: String,
+    password: String,
+}
+
+async fn api_auth_login(
+    State(state): State<HttpState>,
+    Json(body): Json<LoginBody>,
+) -> AppResult<impl IntoResponse> {
+    let (user, token) = state
+        .service
+        .login_with_password(&body.email, &body.password)
+        .await?;
+    Ok(Json(json!({ "user": user, "api_token": token })))
+}
+
+#[derive(Deserialize)]
+struct SignupBody {
+    org_name: String,
+    name: String,
+    email: String,
+    password: String,
+}
+
+async fn api_auth_signup(
+    State(state): State<HttpState>,
+    Json(body): Json<SignupBody>,
+) -> AppResult<impl IntoResponse> {
+    let (org, user, token) = state
+        .service
+        .signup_workspace(body.org_name, body.name, body.email, body.password)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "org": org, "user": user, "api_token": token })),
+    ))
+}
+
+async fn api_auth_demo(State(state): State<HttpState>) -> AppResult<impl IntoResponse> {
+    let (org, user, token) = state.service.create_demo_workspace().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "org": org, "user": user, "api_token": token })),
+    ))
+}
+
+async fn api_auth_inspect_invite(
+    State(state): State<HttpState>,
+    Path(token): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let preview = state.service.inspect_invite(&token).await?;
+    Ok(Json(preview))
+}
+
+#[derive(Deserialize)]
+struct AcceptInviteBody {
+    invite_token: String,
+    password: String,
+}
+
+async fn api_auth_accept_invite(
+    State(state): State<HttpState>,
+    Json(body): Json<AcceptInviteBody>,
+) -> AppResult<impl IntoResponse> {
+    let (user, token) = state
+        .service
+        .accept_invite(&body.invite_token, &body.password)
+        .await?;
+    Ok(Json(json!({ "user": user, "api_token": token })))
+}
+
+#[derive(Deserialize)]
+struct SetPasswordBody {
+    password: String,
+}
+
+async fn api_set_password(
+    State(state): State<HttpState>,
+    ext: axum::Extension<User>,
+    Json(body): Json<SetPasswordBody>,
+) -> AppResult<impl IntoResponse> {
+    state.service.set_password(&ext.0, &body.password).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn api_create_invite(
+    State(state): State<HttpState>,
+    ext: axum::Extension<User>,
+    Path(id): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let invite_token = state.service.create_invite(&ext.0, &id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "invite_token": invite_token })),
+    ))
 }
 
 fn extract_bearer(req: &Request) -> Option<String> {
@@ -400,9 +508,10 @@ async fn api_create_user(
         .service
         .create_user(&ext.0, body.email, body.name, body.role, body.teams)
         .await?;
+    let invite_token = state.service.create_invite(&ext.0, &user.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(json!({ "user": user, "api_token": token })),
+        Json(json!({ "user": user, "api_token": token, "invite_token": invite_token })),
     ))
 }
 

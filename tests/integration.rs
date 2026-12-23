@@ -374,6 +374,103 @@ async fn http_api_and_stateless_streamable_http_mcp_end_to_end() {
         .await
         .unwrap();
     assert!(html.contains("Kerna — Shared Brain, Personal Brain"));
+    assert!(html.contains("Try Interactive Demo"));
+
+    // 1b. Self-serve signup, login, invite link onboarding, and one-click demo sandbox
+    let signup_resp: Value = client
+        .post(format!("{base}/api/auth/signup"))
+        .json(&json!({
+            "org_name": "Klara Studio AB",
+            "name": "Klara",
+            "email": "klara@studio.se",
+            "password": "super-secret-password"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let klara_token = signup_resp["api_token"].as_str().expect("signup token").to_string();
+
+    let login_resp: Value = client
+        .post(format!("{base}/api/auth/login"))
+        .json(&json!({
+            "email": "klara@studio.se",
+            "password": "super-secret-password"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(login_resp["user"]["email"], "klara@studio.se");
+
+    // Admin creates employee -> receives invite link token -> employee accepts invite and logs in
+    let created_emp: Value = client
+        .post(format!("{base}/api/users"))
+        .bearer_auth(&klara_token)
+        .json(&json!({
+            "email": "johan@studio.se",
+            "name": "Johan",
+            "role": "member",
+            "teams": ["design"]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let inv_tok = created_emp["invite_token"].as_str().expect("invite token");
+    let preview: Value = client
+        .get(format!("{base}/api/auth/invite/{inv_tok}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(preview["org_name"], "Klara Studio AB");
+    assert_eq!(preview["email"], "johan@studio.se");
+
+    let accepted: Value = client
+        .post(format!("{base}/api/auth/accept-invite"))
+        .json(&json!({
+            "invite_token": inv_tok,
+            "password": "johan-password-123"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(accepted["user"]["email"], "johan@studio.se");
+
+    // One-click isolated demo workspace
+    let demo: Value = client
+        .post(format!("{base}/api/auth/demo"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let demo_tok = demo["api_token"].as_str().expect("demo token");
+    let demo_status: Value = client
+        .get(format!("{base}/api/status"))
+        .bearer_auth(demo_tok)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(demo_status["pending_promotions_count"], 1);
+    assert!(demo_status["personal_active_count"].as_u64().unwrap() >= 3);
+    assert!(demo_status["shared_accessible_count"].as_u64().unwrap() >= 1);
 
     // 2. Unauthenticated request rejected with 401
     let unauth = client

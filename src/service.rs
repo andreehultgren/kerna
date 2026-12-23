@@ -4,7 +4,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    auth::{can_read_shared_memory, generate_api_token, hash_token},
+    auth::{
+        can_read_shared_memory, generate_api_token, generate_invite_token, hash_password,
+        hash_token, verify_password,
+    },
     config::Config,
     db::{TenantDbManager, brain, meta},
     embeddings::EmbeddingClient,
@@ -14,7 +17,7 @@ use crate::{
         HorizonClass, MediaBlock, MediaBlockInput, Memory, MemoryKind, MemoryStatus, Modality,
         Organization, PromotionRequest, PromotionRule, PromotionStatus, Provenance, Role,
         RuleAction, SearchOptions, SearchResultItem, Sensitivity, SourcePermissions, TimeHorizon,
-        User,
+        TimeHorizonInput, User,
     },
     retrieval::{RerankClient, apply_mmr_diversity, build_memory_chunks, summarize_blocks_text},
 };
@@ -32,6 +35,15 @@ pub struct BootstrapResult {
     pub admin: User,
     pub created_fresh: bool,
     pub bootstrap_token: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct InvitePreview {
+    pub email: String,
+    pub name: String,
+    pub org_name: String,
+    pub role: Role,
+    pub teams: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -207,6 +219,456 @@ impl KernaService {
         meta::resolve_user_by_token_hash(&conn, &hash)
             .await?
             .ok_or_else(|| AppError::Unauthorized("invalid API token".into()))
+    }
+
+    async fn install_default_rules(&self, org_id: &str) -> AppResult<()> {
+        let now = Utc::now();
+        let conn = self.db.meta_conn()?;
+        let default_rules = vec![
+            PromotionRule {
+                id: format!("rule_{}", Uuid::new_v4().simple()),
+                org_id: org_id.to_string(),
+                name: "Block sensitive HR/secret tags".into(),
+                description: "Hard-blocks memories tagged salary, payroll, secret, or private from ever entering the shared brain.".into(),
+                priority: 10,
+                enabled: true,
+                action: RuleAction::Block,
+                match_kinds: vec![],
+                match_tags_any: vec![
+                    "salary".into(),
+                    "payroll".into(),
+                    "secret".into(),
+                    "private".into(),
+                ],
+                match_sensitivities: vec![],
+                match_roles: vec![],
+                created_at: now,
+            },
+            PromotionRule {
+                id: format!("rule_{}", Uuid::new_v4().simple()),
+                org_id: org_id.to_string(),
+                name: "Require human review for restricted memories".into(),
+                description: "Restricted memories always require explicit human approval before promotion.".into(),
+                priority: 20,
+                enabled: true,
+                action: RuleAction::RequireReview,
+                match_kinds: vec![],
+                match_tags_any: vec![],
+                match_sensitivities: vec![Sensitivity::Restricted],
+                match_roles: vec![],
+                created_at: now,
+            },
+        ];
+        for r in &default_rules {
+            meta::insert_promotion_rule(&conn, r).await?;
+        }
+        Ok(())
+    }
+
+    /// Self-serve workspace creation: creates an isolated company org + admin personal brain + password auth.
+    pub async fn signup_workspace(
+        &self,
+        org_name: String,
+        name: String,
+        email: String,
+        password: String,
+    ) -> AppResult<(Organization, User, String)> {
+        let email = email.trim().to_ascii_lowercase();
+        if email.is_empty() || !email.contains('@') {
+            return Err(AppError::BadRequest("valid work email is required".into()));
+        }
+        if password.len() < 8 {
+            return Err(AppError::BadRequest(
+                "password must be at least 8 characters".into(),
+            ));
+        }
+        let org_name = org_name.trim().to_string();
+        if org_name.is_empty() {
+            return Err(AppError::BadRequest("company name is required".into()));
+        }
+        let name = if name.trim().is_empty() {
+            email.split('@').next().unwrap_or("Admin").to_string()
+        } else {
+            name.trim().to_string()
+        };
+
+        let conn = self.db.meta_conn()?;
+        if meta::get_user_by_email(&conn, &email).await?.is_some() {
+            return Err(AppError::Conflict(format!(
+                "an account for `{email}` already exists — sign in instead"
+            )));
+        }
+
+        let now = Utc::now();
+        let base_slug: String = org_name
+            .to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let slug = format!(
+            "{}-{}",
+            base_slug.trim_matches('-'),
+            &Uuid::new_v4().simple().to_string()[..6]
+        );
+        let org = Organization {
+            id: format!("org_{}", Uuid::new_v4().simple()),
+            name: org_name,
+            slug,
+            created_at: now,
+        };
+        meta::insert_org(&conn, &org).await?;
+        self.install_default_rules(&org.id).await?;
+
+        let user = User {
+            id: format!("usr_{}", Uuid::new_v4().simple()),
+            org_id: org.id.clone(),
+            email,
+            name,
+            role: Role::Admin,
+            teams: vec!["leadership".into(), "operations".into()],
+            created_at: now,
+        };
+        meta::insert_user(&conn, &user).await?;
+        let pw_hash = hash_password(&password);
+        meta::set_user_password_hash(&conn, &user.id, &pw_hash).await?;
+
+        let _ = self.db.personal_conn(&user.id).await?;
+        let _ = self.db.shared_conn(&org.id).await?;
+
+        let (raw_token, token_hash, prefix) = generate_api_token();
+        meta::insert_api_token(
+            &conn,
+            &format!("tok_{}", Uuid::new_v4().simple()),
+            &user.id,
+            "web-session",
+            &prefix,
+            &token_hash,
+            now,
+        )
+        .await?;
+
+        Ok((org, user, raw_token))
+    }
+
+    /// Authenticate an employee with email + password and issue a web session token.
+    pub async fn login_with_password(
+        &self,
+        email: &str,
+        password: &str,
+    ) -> AppResult<(User, String)> {
+        let email = email.trim().to_ascii_lowercase();
+        let conn = self.db.meta_conn()?;
+        let (user, stored_hash) = meta::get_user_with_password_by_email(&conn, &email)
+            .await?
+            .ok_or_else(|| AppError::Unauthorized("invalid email or password".into()))?;
+
+        let hash = stored_hash.ok_or_else(|| {
+            AppError::Unauthorized(
+                "no password set on this account yet — use your invite link or CLI token".into(),
+            )
+        })?;
+        if !verify_password(password, &hash) {
+            return Err(AppError::Unauthorized("invalid email or password".into()));
+        }
+
+        let (raw_token, token_hash, prefix) = generate_api_token();
+        meta::insert_api_token(
+            &conn,
+            &format!("tok_{}", Uuid::new_v4().simple()),
+            &user.id,
+            "web-session",
+            &prefix,
+            &token_hash,
+            Utc::now(),
+        )
+        .await?;
+        Ok((user, raw_token))
+    }
+
+    pub async fn set_password(&self, user: &User, new_password: &str) -> AppResult<()> {
+        if new_password.len() < 8 {
+            return Err(AppError::BadRequest(
+                "password must be at least 8 characters".into(),
+            ));
+        }
+        let conn = self.db.meta_conn()?;
+        let hash = hash_password(new_password);
+        meta::set_user_password_hash(&conn, &user.id, &hash).await?;
+        Ok(())
+    }
+
+    /// Generate a 7-day onboarding invite link token for an employee in the caller's organization.
+    pub async fn create_invite(&self, actor: &User, target_user_id: &str) -> AppResult<String> {
+        if !actor.role.is_admin() {
+            return Err(AppError::Forbidden(
+                "only admins can create employee invite links".into(),
+            ));
+        }
+        let conn = self.db.meta_conn()?;
+        let target = meta::get_user_by_id(&conn, target_user_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("user not found".into()))?;
+        if target.org_id != actor.org_id {
+            return Err(AppError::Forbidden(
+                "cross-organization access denied".into(),
+            ));
+        }
+        let (raw, hash) = generate_invite_token();
+        let expires = Utc::now() + chrono::Duration::days(7);
+        meta::insert_invite_token(&conn, &hash, &target.id, &target.org_id, expires).await?;
+        Ok(raw)
+    }
+
+    pub async fn inspect_invite(&self, raw_token: &str) -> AppResult<InvitePreview> {
+        let hash = hash_token(raw_token.trim());
+        let conn = self.db.meta_conn()?;
+        let (user, org) = meta::get_valid_invite(&conn, &hash)
+            .await?
+            .ok_or_else(|| AppError::NotFound("invite link is invalid or expired".into()))?;
+        Ok(InvitePreview {
+            email: user.email,
+            name: user.name,
+            org_name: org.name,
+            role: user.role,
+            teams: user.teams,
+        })
+    }
+
+    pub async fn accept_invite(
+        &self,
+        raw_token: &str,
+        password: &str,
+    ) -> AppResult<(User, String)> {
+        if password.len() < 8 {
+            return Err(AppError::BadRequest(
+                "password must be at least 8 characters".into(),
+            ));
+        }
+        let hash = hash_token(raw_token.trim());
+        let conn = self.db.meta_conn()?;
+        let (user, _org) = meta::get_valid_invite(&conn, &hash)
+            .await?
+            .ok_or_else(|| AppError::NotFound("invite link is invalid or expired".into()))?;
+
+        let pw_hash = hash_password(password);
+        meta::set_user_password_hash(&conn, &user.id, &pw_hash).await?;
+        meta::mark_invite_used(&conn, &hash).await?;
+
+        let (raw_session, sess_hash, prefix) = generate_api_token();
+        meta::insert_api_token(
+            &conn,
+            &format!("tok_{}", Uuid::new_v4().simple()),
+            &user.id,
+            "web-session",
+            &prefix,
+            &sess_hash,
+            Utc::now(),
+        )
+        .await?;
+        Ok((user, raw_session))
+    }
+
+    /// Spin up an isolated, pre-seeded interactive demo workspace so prospects can experience
+    /// Personal Brain -> Promotion Gate -> Shared Brain in one click without touching any real tenant.
+    pub async fn create_demo_workspace(&self) -> AppResult<(Organization, User, String)> {
+        let tag = &Uuid::new_v4().simple().to_string()[..6];
+        let (org, admin, token) = self
+            .signup_workspace(
+                "Nordic Ops AB (Demo)".into(),
+                "Astrid Lind".into(),
+                format!("demo-{tag}@nordicops.demo"),
+                format!("demo-pass-{tag}"),
+            )
+            .await?;
+
+        let _ = self
+            .create_user(
+                &admin,
+                format!("maja-{tag}@nordicops.demo"),
+                "Maja Holm".into(),
+                Role::Gardener,
+                vec!["operations".into(), "hr".into()],
+            )
+            .await?;
+        let _ = self
+            .create_user(
+                &admin,
+                format!("erik-{tag}@nordicops.demo"),
+                "Erik Berg".into(),
+                Role::Member,
+                vec!["sales".into()],
+            )
+            .await?;
+        let _ = self
+            .create_user(
+                &admin,
+                format!("leo-{tag}@nordicops.demo"),
+                "Leo Nystrom".into(),
+                Role::Intern,
+                vec!["engineering".into()],
+            )
+            .await?;
+
+        let now = Utc::now();
+
+        // 1. Seed Onboarding SOP v1 -> v2 supersession chain in Shared Brain
+        let sop_v1 = self
+            .remember_personal(
+                &admin,
+                CreateMemoryInput {
+                    title: "Customer Onboarding SLA".into(),
+                    content: "Schedule kickoff call within 5 business days of contract signature.".into(),
+                    blocks: vec![],
+                    time_horizon: Some(TimeHorizonInput {
+                        horizon: Some(HorizonClass::Evergreen),
+                        valid_from: None,
+                        valid_until: None,
+                        review_by: None,
+                    }),
+                    kind: MemoryKind::Sop,
+                    tags: vec!["onboarding".into(), "sop".into()],
+                    sensitivity: Sensitivity::Public,
+                    allowed_teams: vec![],
+                    allowed_roles: vec![],
+                    source: Some("handbook".into()),
+                    supersedes_id: None,
+                    change_reason: None,
+                },
+            )
+            .await?;
+        let p1 = self
+            .propose_promotion(
+                &admin,
+                ProposePromotionInput {
+                    personal_memory_id: sop_v1.id.clone(),
+                    sensitivity: Some(Sensitivity::Public),
+                    allowed_teams: None,
+                    allowed_roles: None,
+                    supersedes_shared_id: None,
+                    change_reason: Some("Initial company onboarding SLA".into()),
+                },
+            )
+            .await?;
+        let (_, sh1) = self.review_promotion(&admin, &p1.id, true, Some("Published".into())).await?;
+        let sh1_id = sh1.unwrap().id;
+
+        let sop_v2 = self
+            .remember_personal(
+                &admin,
+                CreateMemoryInput {
+                    title: "Customer Onboarding SLA".into(),
+                    content: "Schedule kickoff call within 48 hours of signature and complete the folder permission audit before connecting shared drives.".into(),
+                    blocks: vec![MediaBlockInput {
+                        modality: Modality::Video,
+                        mime_type: "video/mp4".into(),
+                        text: Some("Walkthrough clip showing the 10-minute permission audit checklist.".into()),
+                        caption: Some("Permission Audit Walkthrough (3m 10s)".into()),
+                        filename: Some("permission-audit-walkthrough.mp4".into()),
+                        data_base64: None,
+                        uri: Some("https://kerna.fly.dev/#demo-video".into()),
+                        width: Some(1920),
+                        height: Some(1080),
+                        duration_ms: Some(190_000),
+                        timestamp_ms: Some(45_000),
+                    }],
+                    time_horizon: Some(TimeHorizonInput {
+                        horizon: Some(HorizonClass::Evergreen),
+                        valid_from: None,
+                        valid_until: None,
+                        review_by: None,
+                    }),
+                    kind: MemoryKind::Sop,
+                    tags: vec!["onboarding".into(), "sop".into(), "security".into()],
+                    sensitivity: Sensitivity::Public,
+                    allowed_teams: vec![],
+                    allowed_roles: vec![],
+                    source: Some("handbook".into()),
+                    supersedes_id: Some(sop_v1.id),
+                    change_reason: Some("Cut kickoff SLA from 5 days to 48h after Q3 pilot feedback".into()),
+                },
+            )
+            .await?;
+        let p2 = self
+            .propose_promotion(
+                &admin,
+                ProposePromotionInput {
+                    personal_memory_id: sop_v2.id,
+                    sensitivity: Some(Sensitivity::Public),
+                    allowed_teams: None,
+                    allowed_roles: None,
+                    supersedes_shared_id: Some(sh1_id),
+                    change_reason: Some("Cut kickoff SLA from 5 days to 48h after Q3 pilot feedback".into()),
+                },
+            )
+            .await?;
+        let _ = self.review_promotion(&admin, &p2.id, true, Some("Approved updated SLA".into())).await?;
+
+        // 2. Seed a tactical pricing decision and leave it Pending in Promotion Gate
+        let pricing = self
+            .remember_personal(
+                &admin,
+                CreateMemoryInput {
+                    title: "Q4 Deployment Pricing Floor".into(),
+                    content: "Fixed-scope 6-week deployment starts at 180,000 SEK. Optional monthly brain-gardener retainer is 18,000 SEK/mo.".into(),
+                    blocks: vec![],
+                    time_horizon: Some(TimeHorizonInput {
+                        horizon: Some(HorizonClass::Tactical),
+                        valid_from: Some(now - chrono::Duration::days(5)),
+                        valid_until: Some(now + chrono::Duration::days(85)),
+                        review_by: Some(now + chrono::Duration::days(60)),
+                    }),
+                    kind: MemoryKind::Decision,
+                    tags: vec!["pricing".into(), "sales".into()],
+                    sensitivity: Sensitivity::Team,
+                    allowed_teams: vec!["sales".into(), "leadership".into()],
+                    allowed_roles: vec![],
+                    source: Some("leadership-sync".into()),
+                    supersedes_id: None,
+                    change_reason: None,
+                },
+            )
+            .await?;
+        let _ = self
+            .propose_promotion(
+                &admin,
+                ProposePromotionInput {
+                    personal_memory_id: pricing.id,
+                    sensitivity: Some(Sensitivity::Team),
+                    allowed_teams: Some(vec!["sales".into(), "leadership".into()]),
+                    allowed_roles: None,
+                    supersedes_shared_id: None,
+                    change_reason: Some("Share Q4 pricing floor with sales & leadership agents".into()),
+                },
+            )
+            .await?;
+
+        // 3. Seed a private personal draft note (never leaves Personal Brain)
+        let _ = self
+            .remember_personal(
+                &admin,
+                CreateMemoryInput {
+                    title: "Private Meeting Notes — Pilot #2 Discovery".into(),
+                    content: "85-person manufacturing firm in Gothenburg. Messy SharePoint + Slack. Keep HR drive strictly isolated during phase 1 rollout.".into(),
+                    blocks: vec![],
+                    time_horizon: Some(TimeHorizonInput {
+                        horizon: Some(HorizonClass::Ephemeral),
+                        valid_from: None,
+                        valid_until: None,
+                        review_by: None,
+                    }),
+                    kind: MemoryKind::Meeting,
+                    tags: vec!["pilot".into(), "draft".into()],
+                    sensitivity: Sensitivity::Team,
+                    allowed_teams: vec!["leadership".into()],
+                    allowed_roles: vec![],
+                    source: Some("agent:claude".into()),
+                    supersedes_id: None,
+                    change_reason: None,
+                },
+            )
+            .await?;
+
+        Ok((org, admin, token))
     }
 
     pub async fn resolve_user_by_email_or_id(&self, ident: &str) -> AppResult<User> {
