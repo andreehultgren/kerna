@@ -3,12 +3,15 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use kerna::{
     config::Config,
-    http::build_router,
+    http::{build_router, build_router_with_options},
     ingest::{IngestOptions, ingest_jsonl_str, ingest_path},
     lambda::run_lambda,
     mcp::run_stdio,
-    models::{BrainScope, HorizonClass, MemoryKind, Role, Sensitivity},
-    service::KernaService,
+    models::{
+        BrainScope, DumpInput, HorizonClass, MemoryKind, Modality, PromotionStatus, Role,
+        SearchOptions, Sensitivity,
+    },
+    service::{KernaService, ProposePromotionInput},
 };
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -34,6 +37,9 @@ enum Command {
         /// Address to bind (e.g. 127.0.0.1:8080 or 0.0.0.0:8080).
         #[arg(long, env = "KERNA_BIND")]
         bind: Option<String>,
+        /// Headless mode: disable the embedded Web UI and expose only /api, /mcp, and /healthz.
+        #[arg(long, default_value_t = false)]
+        no_ui: bool,
     },
     /// Run Kerna as a local MCP server over stdio for Claude Desktop, Cursor, or local agents.
     Mcp {
@@ -116,6 +122,98 @@ enum Command {
         #[arg(long, default_value_t = false)]
         approve: bool,
     },
+    /// Dump raw unstructured text (or stdin `-`) directly into storage; engine auto-enriches, chunks, and links docs.
+    Dump {
+        /// Raw text to dump, or `-` to read from stdin.
+        text: String,
+        /// Target user email or ID (defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+        /// Optional origin label (e.g. cli, slack, meeting).
+        #[arg(long, default_value = "cli:dump")]
+        source: String,
+        /// Also submit a Pending Promotion Gate proposal when done.
+        #[arg(long, default_value_t = false)]
+        propose: bool,
+    },
+    /// Run SOTA hybrid + time-horizon + multimodal search directly against local/Turso storage (no server needed).
+    Search {
+        /// Search query.
+        query: String,
+        /// Caller user email or ID (enforces personal isolation + shared ACLs; defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+        /// Scope: personal, shared, or all (default: all).
+        #[arg(long, default_value = "all")]
+        scope: String,
+        /// Comma-separated modalities filter (text,image,video,audio,document).
+        #[arg(long)]
+        modality: Option<String>,
+        /// Point-in-time RFC3339 timestamp (`as_of`) for time-travel queries.
+        #[arg(long)]
+        as_of: Option<String>,
+        /// Include expired/future memories.
+        #[arg(long, default_value_t = false)]
+        include_expired: bool,
+        /// Include superseded historical versions.
+        #[arg(long, default_value_t = false)]
+        include_superseded: bool,
+        /// Max results.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+    /// Inspect a single memory with full provenance chain and auto-connected document links.
+    Get {
+        /// Memory ID (mem_... or shm_...).
+        id: String,
+        /// Caller user email or ID (defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+        /// Optional scope hint (personal|shared).
+        #[arg(long)]
+        scope: Option<String>,
+    },
+    /// Submit a personal memory to the Promotion Gate for moving into the Shared Company Brain.
+    Promote {
+        /// Personal memory ID to promote.
+        id: String,
+        /// Proposer user email or ID (defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+        /// Sensitivity override (public|team|restricted).
+        #[arg(long)]
+        sensitivity: Option<String>,
+        /// Comma-separated allowed teams override.
+        #[arg(long)]
+        teams: Option<String>,
+        /// Shared memory ID that this promotion supersedes.
+        #[arg(long)]
+        supersedes: Option<String>,
+        /// Change reason.
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Inspect, approve, or reject Promotion Gate requests from the CLI.
+    Review {
+        /// Reviewer user email or ID (must be admin or gardener; defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+        /// Approve a pending promotion ID.
+        #[arg(long)]
+        approve: Option<String>,
+        /// Reject a pending promotion ID.
+        #[arg(long)]
+        reject: Option<String>,
+        /// Optional review note.
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Print brain counts, identity, and pending promotions directly from storage.
+    Status {
+        /// User email or ID (defaults to bootstrap admin).
+        #[arg(long)]
+        user: Option<String>,
+    },
 }
 
 fn init_tracing(to_stderr: bool) {
@@ -136,14 +234,17 @@ async fn main() -> anyhow::Result<()> {
     let cmd = match cli.command {
         Some(c) => c,
         None if is_lambda_env => Command::Lambda,
-        None => Command::Serve { bind: None },
+        None => Command::Serve {
+            bind: None,
+            no_ui: false,
+        },
     };
 
-    // MCP over stdio must NEVER log to stdout (stdout is reserved for JSON-RPC frames).
-    init_tracing(matches!(cmd, Command::Mcp { .. } | Command::Export { .. }));
+    // Keep stdout clean JSON/JSON-RPC for stdio MCP and headless CLI commands.
+    init_tracing(!matches!(cmd, Command::Serve { .. } | Command::Lambda));
 
     match cmd {
-        Command::Serve { bind } => {
+        Command::Serve { bind, no_ui } => {
             let cfg = Config::from_env(cli.data_dir, bind);
             let service = KernaService::new(&cfg).await?;
             let boot = service.ensure_bootstrapped(&cfg).await?;
@@ -157,9 +258,9 @@ async fn main() -> anyhow::Result<()> {
                     "Initialized fresh Kerna workspace — save this bootstrap admin token"
                 );
             }
-            let router = build_router(service, cfg.allowed_hosts.clone());
+            let router = build_router_with_options(service, cfg.allowed_hosts.clone(), !no_ui);
             let listener = tokio::net::TcpListener::bind(&cfg.bind_addr).await?;
-            tracing::info!(addr = %cfg.bind_addr, "Kerna HTTP + MCP server listening");
+            tracing::info!(addr = %cfg.bind_addr, ui = !no_ui, "Kerna HTTP + MCP server listening");
             axum::serve(listener, router).await?;
         }
         Command::Mcp { user } => {
@@ -309,6 +410,196 @@ async fn main() -> anyhow::Result<()> {
                 ingest_path(&service, &target_user, std::path::Path::new(&from), &opts).await?
             };
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Dump {
+            text,
+            user,
+            source,
+            propose,
+        } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let actor = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            let raw_text = if text.trim() == "-" {
+                use std::io::Read;
+                let mut buf = String::new();
+                std::io::stdin().read_to_string(&mut buf)?;
+                buf
+            } else {
+                text
+            };
+            let res = service
+                .dump_knowledge(
+                    &actor,
+                    DumpInput {
+                        raw_text,
+                        blocks: vec![],
+                        source: Some(source),
+                        auto_propose_shared: propose,
+                    },
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
+        }
+        Command::Search {
+            query,
+            user,
+            scope,
+            modality,
+            as_of,
+            include_expired,
+            include_superseded,
+            limit,
+        } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let actor = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            let parsed_scope = match scope.trim().to_ascii_lowercase().as_str() {
+                "personal" => Some(BrainScope::Personal),
+                "shared" => Some(BrainScope::Shared),
+                _ => None,
+            };
+            let modalities: Vec<Modality> = modality
+                .as_deref()
+                .unwrap_or("")
+                .split(',')
+                .filter_map(Modality::parse)
+                .collect();
+            let as_of_dt = match as_of {
+                Some(raw) => Some(
+                    chrono::DateTime::parse_from_rfc3339(&raw)?.with_timezone(&chrono::Utc),
+                ),
+                None => None,
+            };
+            let results = service
+                .search_memories_advanced(
+                    &actor,
+                    SearchOptions {
+                        query,
+                        scope: parsed_scope,
+                        modalities,
+                        as_of: as_of_dt,
+                        include_expired,
+                        include_superseded,
+                        limit,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&results)?);
+        }
+        Command::Get { id, user, scope } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let actor = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            let hint = scope.as_deref().and_then(BrainScope::parse);
+            let (memory, history) = service.get_memory(&actor, hint, &id).await?;
+            let links = service
+                .get_memory_links(&actor, memory.scope, &memory.id)
+                .await
+                .unwrap_or_default();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "memory": memory,
+                    "history": history,
+                    "links": links,
+                }))?
+            );
+        }
+        Command::Promote {
+            id,
+            user,
+            sensitivity,
+            teams,
+            supersedes,
+            reason,
+        } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let actor = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            let promo = service
+                .propose_promotion(
+                    &actor,
+                    ProposePromotionInput {
+                        personal_memory_id: id,
+                        sensitivity: sensitivity.as_deref().map(Sensitivity::parse),
+                        allowed_teams: teams.map(|t| {
+                            t.split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect()
+                        }),
+                        allowed_roles: None,
+                        supersedes_shared_id: supersedes,
+                        change_reason: reason,
+                    },
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&promo)?);
+        }
+        Command::Review {
+            user,
+            approve,
+            reject,
+            note,
+        } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let reviewer = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            if let Some(pid) = approve {
+                let (promo, shared) = service
+                    .review_promotion(&reviewer, &pid, true, note)
+                    .await?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "promotion": promo,
+                        "shared_memory": shared,
+                    }))?
+                );
+            } else if let Some(pid) = reject {
+                let (promo, _) = service
+                    .review_promotion(&reviewer, &pid, false, note)
+                    .await?;
+                println!("{}", serde_json::to_string_pretty(&promo)?);
+            } else {
+                let pending = service
+                    .list_promotions(&reviewer, Some(PromotionStatus::Pending))
+                    .await?;
+                println!("{}", serde_json::to_string_pretty(&pending)?);
+            }
+        }
+        Command::Status { user } => {
+            let cfg = Config::from_env(cli.data_dir, None);
+            let service = KernaService::new(&cfg).await?;
+            let boot = service.ensure_bootstrapped(&cfg).await?;
+            let actor = match user {
+                Some(ident) => service.resolve_user_by_email_or_id(&ident).await?,
+                None => boot.admin,
+            };
+            let st = service.brain_status(&actor).await?;
+            println!("{}", serde_json::to_string_pretty(&st)?);
         }
     }
 

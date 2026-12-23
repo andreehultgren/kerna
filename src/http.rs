@@ -29,6 +29,14 @@ pub struct HttpState {
 }
 
 pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router {
+    build_router_with_options(service, allowed_hosts, true)
+}
+
+pub fn build_router_with_options(
+    service: KernaService,
+    allowed_hosts: Vec<String>,
+    enable_ui: bool,
+) -> Router {
     let state = HttpState {
         service: service.clone(),
     };
@@ -75,9 +83,11 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
         .allow_methods(Any)
         .allow_headers(Any);
 
-    Router::new()
-        .route("/", get(ui_index))
-        .route("/healthz", get(healthz))
+    let mut router = Router::new().route("/healthz", get(healthz));
+    if enable_ui {
+        router = router.route("/", get(ui_index));
+    }
+    router
         .nest("/api/auth", public_auth_routes)
         .nest("/api", api_routes)
         .nest("/mcp", mcp_route)
