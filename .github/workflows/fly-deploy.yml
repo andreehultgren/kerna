@@ -27,6 +27,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@1.98.0
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - name: Run tests
         run: cargo test --locked
