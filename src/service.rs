@@ -8,15 +8,17 @@ use crate::{
         can_read_shared_memory, generate_api_token, generate_invite_token, hash_password,
         hash_token, verify_password,
     },
+    autoconnect::{AutoConnectEngine, classify_candidate_links},
     config::Config,
     db::{TenantDbManager, brain, meta},
     embeddings::EmbeddingClient,
     error::{AppError, AppResult},
     models::{
-        ApiTokenInfo, BrainScope, BrainStatus, CreateMemoryInput, EmbeddingConfig, GdprExport,
-        HorizonClass, MediaBlock, MediaBlockInput, Memory, MemoryKind, MemoryStatus, Modality,
-        Organization, PromotionRequest, PromotionRule, PromotionStatus, Provenance, Role,
-        RuleAction, SearchOptions, SearchResultItem, Sensitivity, SourcePermissions, TimeHorizon,
+        ApiTokenInfo, BrainScope, BrainStatus, CreateMemoryInput, DumpInput, DumpResult,
+        EmbeddingConfig, GdprExport, HorizonClass, LinkRelation, LinkedNeighbor, MediaBlock,
+        MediaBlockInput, Memory, MemoryKind, MemoryLink, MemoryStatus, Modality, Organization,
+        PromotionRequest, PromotionRule, PromotionStatus, Provenance, Role, RuleAction,
+        SearchOptions, SearchResultItem, Sensitivity, SourcePermissions, TimeHorizon,
         TimeHorizonInput, User,
     },
     retrieval::{RerankClient, apply_mmr_diversity, build_memory_chunks, summarize_blocks_text},
@@ -27,6 +29,7 @@ pub struct KernaService {
     pub db: TenantDbManager,
     pub embeddings: EmbeddingClient,
     pub reranker: RerankClient,
+    pub autoconnect: AutoConnectEngine,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +93,7 @@ impl KernaService {
             db,
             embeddings: EmbeddingClient::new(),
             reranker: RerankClient::new(),
+            autoconnect: AutoConnectEngine::new(),
         })
     }
 
@@ -1190,6 +1194,187 @@ impl KernaService {
         Ok(())
     }
 
+    /// Zero-metadata raw dump: agent or user dumps raw text/media; Kerna automatically enriches metadata
+    /// (title, kind, tags, sensitivity, time horizon), chunks & indexes it, matches & links related docs,
+    /// auto-supersedes personal updates, and optionally submits shared updates to the Promotion Gate.
+    pub async fn dump_knowledge(&self, user: &User, input: DumpInput) -> AppResult<DumpResult> {
+        if input.raw_text.trim().is_empty() && input.blocks.is_empty() {
+            return Err(AppError::BadRequest(
+                "raw_text or at least one media block is required".into(),
+            ));
+        }
+        let meta_conn = self.db.meta_conn()?;
+        let emb_cfg = meta::get_embedding_config(&meta_conn, &user.org_id).await?;
+
+        // 1. Auto-enrich (BYOK LLM when enabled, fast heuristic fallback otherwise)
+        let enriched = self
+            .autoconnect
+            .enrich(&emb_cfg, &input.raw_text, &input.blocks)
+            .await;
+
+        // 2. Find candidate related memories across Personal Brain + ACL-filtered Shared Brain BEFORE write
+        let match_query = format!(
+            "{} {}",
+            enriched.title,
+            enriched.tags.join(" ")
+        );
+        let raw_candidates = self
+            .search_memories_advanced(
+                user,
+                SearchOptions {
+                    query: match_query,
+                    scope: None,
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_or_default();
+        let cand_pairs: Vec<(Memory, f64)> = raw_candidates
+            .into_iter()
+            .map(|item| (item.memory, item.score))
+            .collect();
+
+        let preview_content = if !input.raw_text.trim().is_empty() {
+            input.raw_text.trim().to_string()
+        } else {
+            enriched.title.clone()
+        };
+        let detected = classify_candidate_links(
+            &enriched.title,
+            &preview_content,
+            &enriched.tags,
+            &cand_pairs,
+        );
+
+        // Auto-wire personal supersession when a high-confidence Supersedes link targets a personal memory
+        let auto_superseded_personal_id = detected
+            .iter()
+            .find(|d| d.target.scope == BrainScope::Personal && d.relation == LinkRelation::Supersedes)
+            .map(|d| d.target.id.clone());
+
+        let suggested_shared_supersede_id = detected
+            .iter()
+            .find(|d| {
+                d.target.scope == BrainScope::Shared
+                    && matches!(d.relation, LinkRelation::Supersedes | LinkRelation::Contradicts)
+            })
+            .map(|d| d.target.id.clone());
+
+        // 3. Persist enriched memory into Personal Brain (always starts private!)
+        let memory = self
+            .remember_personal(
+                user,
+                CreateMemoryInput {
+                    title: enriched.title,
+                    content: input.raw_text,
+                    blocks: input.blocks,
+                    time_horizon: Some(enriched.time_horizon),
+                    kind: enriched.kind,
+                    tags: enriched.tags,
+                    sensitivity: enriched.sensitivity,
+                    allowed_teams: if enriched.sensitivity == Sensitivity::Team {
+                        user.teams.clone()
+                    } else {
+                        vec![]
+                    },
+                    allowed_roles: vec![],
+                    source: input.source.or_else(|| Some("dump:auto".into())),
+                    supersedes_id: auto_superseded_personal_id.clone(),
+                    change_reason: auto_superseded_personal_id
+                        .as_ref()
+                        .map(|_| "Auto-superseded by newer dumped knowledge".to_string()),
+                },
+            )
+            .await?;
+
+        // 4. Persist automatic document links into Personal Brain DB
+        let now = Utc::now();
+        let pconn = self.db.personal_conn(&user.id).await?;
+        let mut links_created = Vec::new();
+        for det in detected {
+            let link = MemoryLink {
+                id: format!("lnk_{}", Uuid::new_v4().simple()),
+                source_memory_id: memory.id.clone(),
+                target_memory_id: det.target.id.clone(),
+                target_scope: det.target.scope,
+                target_title: det.target.title.clone(),
+                relation: det.relation,
+                confidence: det.confidence,
+                reason: det.reason,
+                created_at: now,
+            };
+            brain::insert_link(&pconn, &link).await?;
+            links_created.push(link);
+        }
+
+        // 5. Optional Promotion Gate submission (never silently overwrites Shared Brain!)
+        let proposed_promotion = if input.auto_propose_shared {
+            let promo = self
+                .propose_promotion(
+                    user,
+                    ProposePromotionInput {
+                        personal_memory_id: memory.id.clone(),
+                        sensitivity: None,
+                        allowed_teams: None,
+                        allowed_roles: None,
+                        supersedes_shared_id: suggested_shared_supersede_id.clone(),
+                        change_reason: Some(if suggested_shared_supersede_id.is_some() {
+                            "Auto-detected update to existing shared knowledge".into()
+                        } else {
+                            "Auto-proposed from raw dump".into()
+                        }),
+                    },
+                )
+                .await?;
+            Some(promo)
+        } else {
+            None
+        };
+
+        Ok(DumpResult {
+            memory,
+            links_created,
+            auto_superseded_personal_id,
+            suggested_shared_supersede_id,
+            proposed_promotion,
+            enrichment_mode: enriched.mode,
+        })
+    }
+
+    /// Fetch connected document links for a memory (filtering any shared targets through caller ACLs).
+    pub async fn get_memory_links(
+        &self,
+        user: &User,
+        scope: BrainScope,
+        memory_id: &str,
+    ) -> AppResult<Vec<MemoryLink>> {
+        let raw = match scope {
+            BrainScope::Personal => {
+                let conn = self.db.personal_conn(&user.id).await?;
+                brain::list_links_for_memory(&conn, memory_id).await?
+            }
+            BrainScope::Shared => {
+                let conn = self.db.shared_conn(&user.org_id).await?;
+                brain::list_links_for_memory(&conn, memory_id).await?
+            }
+        };
+        let sconn = self.db.shared_conn(&user.org_id).await?;
+        let mut visible = Vec::with_capacity(raw.len());
+        for link in raw {
+            if link.target_scope == BrainScope::Shared {
+                if let Some(target) = brain::get_memory(&sconn, &link.target_memory_id).await?
+                    && can_read_shared_memory(user, &target)
+                {
+                    visible.push(link);
+                }
+            } else {
+                visible.push(link);
+            }
+        }
+        Ok(visible)
+    }
+
     pub async fn archive_memory(
         &self,
         user: &User,
@@ -1406,11 +1591,39 @@ impl KernaService {
         }
 
         // Stage 4: MMR Diversity deduplication for top-K context quality
-        let diversified = if opts.query.trim().is_empty() {
+        let mut diversified: Vec<SearchResultItem> = if opts.query.trim().is_empty() {
             combined.into_iter().take(limit).collect()
         } else {
             apply_mmr_diversity(combined, limit, 0.80)
         };
+
+        // Stage 5: Attach 1-hop automatically connected neighbor summaries (ACL-filtered)
+        for item in &mut diversified {
+            if let Ok(links) = self
+                .get_memory_links(user, item.memory.scope, &item.memory.id)
+                .await
+            {
+                item.linked_memories = links
+                    .into_iter()
+                    .take(4)
+                    .map(|l| {
+                        let (neighbor_id, neighbor_title) = if l.source_memory_id == item.memory.id {
+                            (l.target_memory_id, l.target_title)
+                        } else {
+                            (l.source_memory_id, l.target_title)
+                        };
+                        LinkedNeighbor {
+                            memory_id: neighbor_id,
+                            scope: l.target_scope,
+                            title: neighbor_title,
+                            relation: l.relation,
+                            confidence: l.confidence,
+                            reason: l.reason,
+                        }
+                    })
+                    .collect();
+            }
+        }
         Ok(diversified)
     }
 
@@ -1629,6 +1842,17 @@ impl KernaService {
             shared_mem.has_embedding = true;
         }
         brain::insert_memory(&sconn, &shared_mem, embedding.as_deref(), &chunks).await?;
+
+        // Copy shared-target links from proposer's personal DB onto the newly promoted shared memory
+        if let Ok(personal_links) = brain::list_links_for_memory(&pconn, &promo.personal_memory_id).await {
+            for mut lnk in personal_links {
+                if lnk.target_scope == BrainScope::Shared && lnk.source_memory_id == promo.personal_memory_id {
+                    lnk.id = format!("lnk_{}", Uuid::new_v4().simple());
+                    lnk.source_memory_id = shared_mem.id.clone();
+                    let _ = brain::insert_link(&sconn, &lnk).await;
+                }
+            }
+        }
         if let Some(ref old_id) = promo.supersedes_shared_id {
             brain::mark_superseded(&sconn, old_id, &shared_mem.id, now).await?;
         }

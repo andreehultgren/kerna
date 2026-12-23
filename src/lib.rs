@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod autoconnect;
 pub mod config;
 pub mod db;
 pub mod embeddings;

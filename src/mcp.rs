@@ -21,8 +21,8 @@ use serde_json::json;
 
 use crate::{
     models::{
-        BrainScope, CreateMemoryInput, HorizonClass, MediaBlockInput, MemoryKind, Modality,
-        PromotionStatus, Role, SearchOptions, Sensitivity, TimeHorizonInput, User,
+        BrainScope, CreateMemoryInput, DumpInput, HorizonClass, MediaBlockInput, MemoryKind,
+        Modality, PromotionStatus, Role, SearchOptions, Sensitivity, TimeHorizonInput, User,
     },
     service::{KernaService, ProposePromotionInput},
 };
@@ -33,6 +33,22 @@ pub struct KernaMcpServer {
     /// Set when running over local `stdio` for a single fixed user; `None` over Streamable HTTP (resolved per-request from Bearer auth extension).
     fixed_user: Option<User>,
     tool_router: ToolRouter<Self>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DumpKnowledgeArgs {
+    /// Raw unstructured text, transcript, email, Slack paste, or notes. No title, tags, or metadata required.
+    #[serde(default)]
+    pub raw_text: String,
+    /// Optional raw multimodal blocks (images, videos, audio, documents).
+    #[serde(default)]
+    pub blocks: Vec<MediaBlockInput>,
+    /// Optional origin label (e.g. "agent:claude", "slack:#ops").
+    #[serde(default)]
+    pub source: Option<String>,
+    /// If true, also submit a Pending Promotion Gate proposal when done (pre-wired to supersede matching shared docs; never bypasses review).
+    #[serde(default)]
+    pub auto_propose_shared: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -221,6 +237,30 @@ impl KernaMcpServer {
 #[tool_router]
 impl KernaMcpServer {
     #[tool(
+        description = "Dump raw unstructured text, notes, transcripts, or media blocks with ZERO required metadata. Kerna automatically extracts title, kind, tags, sensitivity, and time horizon (expiry dates), chunks & indexes it, connects related documents, auto-supersedes updated personal notes, and flags shared updates for the Promotion Gate."
+    )]
+    async fn dump_knowledge(
+        &self,
+        ctx: RequestContext<RoleServer>,
+        Parameters(args): Parameters<DumpKnowledgeArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        let user = self.resolve_user(&ctx)?;
+        let result = self
+            .service
+            .dump_knowledge(
+                &user,
+                DumpInput {
+                    raw_text: args.raw_text,
+                    blocks: args.blocks,
+                    source: args.source.or_else(|| Some("agent:mcp-dump".into())),
+                    auto_propose_shared: args.auto_propose_shared,
+                },
+            )
+            .await?;
+        json_text(json!(result))
+    }
+
+    #[tool(
         description = "Save a new memory into the caller's private Personal Brain. Everything starts private; nothing enters the shared company brain until explicitly promoted through the promotion gate."
     )]
     async fn remember_personal(
@@ -294,9 +334,15 @@ impl KernaMcpServer {
     ) -> Result<CallToolResult, McpError> {
         let user = self.resolve_user(&ctx)?;
         let (memory, history) = self.service.get_memory(&user, args.scope, &args.id).await?;
+        let links = self
+            .service
+            .get_memory_links(&user, memory.scope, &memory.id)
+            .await
+            .unwrap_or_default();
         json_text(json!({
             "memory": memory,
             "history": history,
+            "links": links,
         }))
     }
 

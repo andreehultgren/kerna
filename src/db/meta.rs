@@ -104,7 +104,11 @@ pub async fn init_schema(conn: &Connection) -> AppResult<()> {
             rerank_enabled INTEGER NOT NULL DEFAULT 0,
             rerank_url TEXT NOT NULL DEFAULT '',
             rerank_model TEXT NOT NULL DEFAULT '',
-            rerank_api_key TEXT
+            rerank_api_key TEXT,
+            llm_enabled INTEGER NOT NULL DEFAULT 0,
+            llm_url TEXT NOT NULL DEFAULT '',
+            llm_model TEXT NOT NULL DEFAULT '',
+            llm_api_key TEXT
         );
 
         CREATE TABLE IF NOT EXISTS tenant_dbs (
@@ -127,6 +131,10 @@ pub async fn init_schema(conn: &Connection) -> AppResult<()> {
         "ALTER TABLE embedding_configs ADD COLUMN rerank_url TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE embedding_configs ADD COLUMN rerank_model TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE embedding_configs ADD COLUMN rerank_api_key TEXT",
+        "ALTER TABLE embedding_configs ADD COLUMN llm_enabled INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE embedding_configs ADD COLUMN llm_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE embedding_configs ADD COLUMN llm_model TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE embedding_configs ADD COLUMN llm_api_key TEXT",
     ] {
         let _ = conn.execute(stmt, ()).await;
     }
@@ -765,13 +773,14 @@ pub async fn delete_promotion_rule(
 pub async fn get_embedding_config(conn: &Connection, org_id: &str) -> AppResult<EmbeddingConfig> {
     let mut rows = conn
         .query(
-            "SELECT enabled, provider, base_url, model, api_key, rerank_enabled, rerank_url, rerank_model, rerank_api_key FROM embedding_configs WHERE org_id = ?1",
+            "SELECT enabled, provider, base_url, model, api_key, rerank_enabled, rerank_url, rerank_model, rerank_api_key, llm_enabled, llm_url, llm_model, llm_api_key FROM embedding_configs WHERE org_id = ?1",
             params![org_id],
         )
         .await?;
     if let Some(row) = rows.next().await? {
         let enabled_i: i64 = row.get(0)?;
         let rerank_i: i64 = row.get(5).unwrap_or(0);
+        let llm_i: i64 = row.get(9).unwrap_or(0);
         Ok(EmbeddingConfig {
             enabled: enabled_i != 0,
             provider: row.get(1)?,
@@ -782,6 +791,10 @@ pub async fn get_embedding_config(conn: &Connection, org_id: &str) -> AppResult<
             rerank_url: row.get(6).unwrap_or_default(),
             rerank_model: row.get(7).unwrap_or_default(),
             rerank_api_key: row.get(8).unwrap_or(None),
+            llm_enabled: llm_i != 0,
+            llm_url: row.get(10).unwrap_or_default(),
+            llm_model: row.get(11).unwrap_or_default(),
+            llm_api_key: row.get(12).unwrap_or(None),
         })
     } else {
         Ok(EmbeddingConfig {
@@ -794,6 +807,10 @@ pub async fn get_embedding_config(conn: &Connection, org_id: &str) -> AppResult<
             rerank_url: String::new(),
             rerank_model: "rerank-v3.5".to_string(),
             rerank_api_key: None,
+            llm_enabled: false,
+            llm_url: String::new(),
+            llm_model: "gpt-4o-mini".to_string(),
+            llm_api_key: None,
         })
     }
 }
@@ -807,9 +824,10 @@ pub async fn upsert_embedding_config(
         r#"
         INSERT INTO embedding_configs (
             org_id, enabled, provider, base_url, model, api_key,
-            rerank_enabled, rerank_url, rerank_model, rerank_api_key
+            rerank_enabled, rerank_url, rerank_model, rerank_api_key,
+            llm_enabled, llm_url, llm_model, llm_api_key
         )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
         ON CONFLICT(org_id) DO UPDATE SET
             enabled = excluded.enabled,
             provider = excluded.provider,
@@ -819,7 +837,11 @@ pub async fn upsert_embedding_config(
             rerank_enabled = excluded.rerank_enabled,
             rerank_url = excluded.rerank_url,
             rerank_model = excluded.rerank_model,
-            rerank_api_key = COALESCE(excluded.rerank_api_key, embedding_configs.rerank_api_key)
+            rerank_api_key = COALESCE(excluded.rerank_api_key, embedding_configs.rerank_api_key),
+            llm_enabled = excluded.llm_enabled,
+            llm_url = excluded.llm_url,
+            llm_model = excluded.llm_model,
+            llm_api_key = COALESCE(excluded.llm_api_key, embedding_configs.llm_api_key)
         "#,
         params![
             org_id,
@@ -832,6 +854,10 @@ pub async fn upsert_embedding_config(
             cfg.rerank_url.as_str(),
             cfg.rerank_model.as_str(),
             cfg.rerank_api_key.as_deref(),
+            if cfg.llm_enabled { 1i64 } else { 0i64 },
+            cfg.llm_url.as_str(),
+            cfg.llm_model.as_str(),
+            cfg.llm_api_key.as_deref(),
         ],
     )
     .await?;

@@ -15,8 +15,8 @@ use crate::{
     error::{AppError, AppResult},
     mcp::build_streamable_http_service,
     models::{
-        BrainScope, CreateMemoryInput, EmbeddingConfig, HorizonClass, MemoryKind, Modality,
-        PromotionStatus, Role, SearchOptions, User,
+        BrainScope, CreateMemoryInput, DumpInput, EmbeddingConfig, HorizonClass, MemoryKind,
+        Modality, PromotionStatus, Role, SearchOptions, User,
     },
     service::{CreateRuleInput, KernaService, ProposePromotionInput},
 };
@@ -38,6 +38,7 @@ pub fn build_router(service: KernaService, allowed_hosts: Vec<String>) -> Router
         .route("/status", get(api_status))
         .route("/me/password", post(api_set_password))
         .route("/memories/personal", get(api_list_personal).post(api_create_personal))
+        .route("/memories/dump", post(api_dump_knowledge))
         .route("/memories/personal/{id}", delete(api_delete_personal))
         .route("/memories/shared", get(api_list_shared))
         .route("/memories/search", get(api_search))
@@ -283,6 +284,15 @@ async fn api_create_personal(
     Ok((StatusCode::CREATED, Json(json!({ "memory": mem }))))
 }
 
+async fn api_dump_knowledge(
+    State(state): State<HttpState>,
+    ext: axum::Extension<User>,
+    Json(input): Json<DumpInput>,
+) -> AppResult<impl IntoResponse> {
+    let result = state.service.dump_knowledge(&ext.0, input).await?;
+    Ok((StatusCode::CREATED, Json(result)))
+}
+
 async fn api_delete_personal(
     State(state): State<HttpState>,
     ext: axum::Extension<User>,
@@ -397,7 +407,12 @@ async fn api_get_memory(
     Query(hint): Query<ScopeHint>,
 ) -> AppResult<impl IntoResponse> {
     let (memory, history) = state.service.get_memory(&ext.0, hint.scope, &id).await?;
-    Ok(Json(json!({ "memory": memory, "history": history })))
+    let links = state
+        .service
+        .get_memory_links(&ext.0, memory.scope, &memory.id)
+        .await
+        .unwrap_or_default();
+    Ok(Json(json!({ "memory": memory, "history": history, "links": links })))
 }
 
 async fn api_archive_memory(

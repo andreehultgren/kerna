@@ -337,6 +337,25 @@
       <!-- PERSONAL BRAIN -->
       <section id="view-personal">
         <div class="card">
+          <div class="space-between" style="align-items:center;margin-bottom:8px;">
+            <h2 style="margin:0;">Quick Dump (Auto-Organize &amp; Connect)</h2>
+            <span class="pill public">Zero metadata required</span>
+          </div>
+          <p style="color:var(--muted);margin:0 0 10px;font-size:13px;">Paste raw notes, transcripts, policies, or Slack threads. Kerna automatically extracts title, kind, tags, sensitivity, expiry dates, chunks it, and links related docs.</p>
+          <div class="field" style="margin-bottom:10px;">
+            <textarea id="dump-text" placeholder="Paste anything here — e.g. 'Updated Q4 partner discount: 15% commission, expires 2027-06-30...'"></textarea>
+          </div>
+          <div class="row">
+            <button class="btn primary" onclick="quickDump()">Dump &amp; Auto-Connect</button>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12.5px;">
+              <input type="checkbox" id="dump-propose" style="width:auto;" /> Also propose for Shared Brain review
+            </label>
+            <button class="btn" onclick="document.getElementById('structured-form-card').classList.toggle('hidden')">Structured form / media upload ▾</button>
+          </div>
+          <div id="dump-feedback" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card hidden" id="structured-form-card">
           <h2>Add to Your Private Personal Brain</h2>
           <div class="row">
             <div class="field"><label>Title</label><input id="p-title" placeholder="Q4 renewal pricing rule..." /></div>
@@ -483,6 +502,17 @@
               <div class="field"><label>Rerank API Key (BYOK)</label><input id="rr-key" type="password" placeholder="leave blank to keep existing" /></div>
               <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
                 <input type="checkbox" id="rr-enabled" style="width:auto;" /> Enable cross-encoder reranking
+              </label>
+            </div>
+            <div style="border-top:1px solid var(--border);margin:12px 0;padding-top:10px;">
+              <h3>Optional BYOK LLM for Auto-Dump Enrichment (OpenAI / Mistral / Ollama)</h3>
+              <div class="row">
+                <div class="field"><label>Chat Completions URL</label><input id="llm-url" placeholder="https://api.openai.com/v1/chat/completions" /></div>
+                <div class="field"><label>Model</label><input id="llm-model" placeholder="gpt-4o-mini" /></div>
+              </div>
+              <div class="field"><label>LLM API Key (BYOK)</label><input id="llm-key" type="password" placeholder="leave blank to keep existing" /></div>
+              <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="llm-enabled" style="width:auto;" /> Use BYOK LLM for dump enrichment (local heuristics otherwise)
               </label>
             </div>
             <button class="btn primary" onclick="saveEmbeddings()">Save Retrieval Settings</button>
@@ -753,7 +783,7 @@
       renderHeader();
     }
 
-    function renderMemoryCard(m, isPersonal, breakdown = null) {
+    function renderMemoryCard(m, isPersonal, breakdown = null, linked = []) {
       const sens = m.permissions?.sensitivity || 'team';
       const teams = (m.permissions?.allowed_teams || []).join(', ');
       const tags = (m.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join(' ');
@@ -770,6 +800,8 @@
       }).join('');
       const snippetHtml = breakdown?.matched_snippet && breakdown.matched_snippet !== m.content
         ? `<div style="font-size:12px;color:var(--accent);margin:4px 0;">Matched passage: "${esc(breakdown.matched_snippet.slice(0,220))}"</div>` : '';
+      const linksHtml = (linked || []).length
+        ? `<div style="margin:6px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span style="font-size:11.5px;color:var(--muted);">Connected:</span>${linked.map(l => `<span class="pill team" title="${esc(l.reason)}">${esc(l.relation)} → ${esc(l.title)}</span>`).join('')}</div>` : '';
       return `
         <div class="card">
           <div class="space-between">
@@ -794,6 +826,7 @@
           ${snippetHtml}
           <div class="mem-body">${esc(m.content)}</div>
           ${mediaHtml ? `<div style="margin-bottom:8px;">${mediaHtml}</div>` : ''}
+          ${linksHtml}
           <div class="meta">
             <span>id: <code>${esc(m.id)}</code></span>
             <span>by: ${esc(m.provenance.created_by_name)}</span>
@@ -823,13 +856,13 @@
         if (mod) params.set('modality', mod);
         if (asOfDate) params.set('as_of', asOfDate + 'T12:00:00Z');
         const data = await api('/api/memories/search?' + params.toString());
-        items = data.results.map(r => ({ m: r.memory, b: r.breakdown }));
+        items = data.results.map(r => ({ m: r.memory, b: r.breakdown, l: r.linked_memories || [] }));
       } else {
         const data = await api('/api/memories/personal');
-        items = data.memories.map(m => ({ m, b: null }));
+        items = data.memories.map(m => ({ m, b: null, l: [] }));
       }
       document.getElementById('personal-list').innerHTML = items.length
-        ? items.map(x => renderMemoryCard(x.m, true, x.b)).join('')
+        ? items.map(x => renderMemoryCard(x.m, true, x.b, x.l)).join('')
         : '<div class="card" style="color:var(--muted);">No personal memories yet — add your first note above or connect Claude/Cursor via MCP.</div>';
     }
 
@@ -845,14 +878,43 @@
         if (mod) params.set('modality', mod);
         if (asOfDate) params.set('as_of', asOfDate + 'T12:00:00Z');
         const data = await api('/api/memories/search?' + params.toString());
-        items = data.results.map(r => ({ m: r.memory, b: r.breakdown }));
+        items = data.results.map(r => ({ m: r.memory, b: r.breakdown, l: r.linked_memories || [] }));
       } else {
         const data = await api(`/api/memories/shared?include_superseded=${inc}`);
-        items = data.memories.map(m => ({ m, b: null }));
+        items = data.memories.map(m => ({ m, b: null, l: [] }));
       }
       document.getElementById('shared-list').innerHTML = items.length
-        ? items.map(x => renderMemoryCard(x.m, false, x.b)).join('')
+        ? items.map(x => renderMemoryCard(x.m, false, x.b, x.l)).join('')
         : '<div class="card" style="color:var(--muted);">No accessible shared memories yet. Promote a personal memory to populate the shared brain.</div>';
+    }
+
+    async function quickDump() {
+      const raw_text = document.getElementById('dump-text').value.trim();
+      const auto_propose_shared = document.getElementById('dump-propose').checked;
+      if (!raw_text) { toast('Paste some text to dump'); return; }
+      try {
+        const data = await api('/api/memories/dump', {
+          method: 'POST',
+          body: JSON.stringify({ raw_text, source: 'ui:quick-dump', auto_propose_shared })
+        });
+        document.getElementById('dump-text').value = '';
+        const m = data.memory;
+        const linkBadges = (data.links_created || []).map(l => `<span class="pill team">${esc(l.relation)} → ${esc(l.target_title)} (${Math.round(l.confidence*100)}%)</span>`).join(' ');
+        document.getElementById('dump-feedback').innerHTML = `
+          <div style="padding:10px 12px;border-radius:8px;background:var(--good-soft);border:1px solid var(--good-border);font-size:12.5px;">
+            <strong>Auto-organized (${esc(data.enrichment_mode)}):</strong> ${esc(m.title)}
+            <span class="pill">${esc(m.kind)}</span>
+            <span class="pill">${esc(m.time_horizon.horizon)}</span>
+            <span class="pill ${esc(m.permissions.sensitivity)}">${esc(m.permissions.sensitivity)}</span>
+            ${linkBadges ? `<div style="margin-top:6px;">${linkBadges}</div>` : ''}
+            ${data.auto_superseded_personal_id ? `<div style="margin-top:4px;color:var(--good);">Auto-superseded older personal note <code>${esc(data.auto_superseded_personal_id)}</code></div>` : ''}
+            ${data.suggested_shared_supersede_id ? `<div style="margin-top:4px;color:var(--warn);">Detected update to Shared Brain memory <code>${esc(data.suggested_shared_supersede_id)}</code></div>` : ''}
+          </div>
+        `;
+        toast(`Dumped & connected (${(data.links_created || []).length} links)`);
+        await refreshStatus();
+        await loadPersonal();
+      } catch (e) { toast(e.message); }
     }
 
     function readFileAsBase64(file) {
@@ -1004,6 +1066,21 @@
     async function openHistory(id, scope) {
       try {
         const data = await api(`/api/memories/${encodeURIComponent(id)}?scope=${encodeURIComponent(scope)}`);
+        const linksHtml = (data.links || []).length ? `
+          <div style="margin-bottom:14px;">
+            <h3>Automatically Connected Documents (${data.links.length})</h3>
+            ${data.links.map(l => `
+              <div class="card" style="background:var(--panel-2);box-shadow:none;padding:10px 12px;margin-bottom:8px;">
+                <div class="row" style="gap:6px;">
+                  <span class="pill team">${esc(l.relation)}</span>
+                  <strong>${esc(l.target_title)}</strong>
+                  <span class="pill">${esc(l.target_scope)} · ${Math.round(l.confidence*100)}%</span>
+                </div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">${esc(l.reason)}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
         const items = data.history.map((h, i) => `
           <div class="card" style="background:var(--panel-2);box-shadow:none;">
             <div class="space-between">
@@ -1023,7 +1100,9 @@
         document.getElementById('modal-root').innerHTML = `
           <div class="modal-bg" onclick="if(event.target===this)closeModal()">
             <div class="modal">
-              <div class="space-between" style="margin-bottom:12px;"><h2>Provenance &amp; Change History</h2><button class="btn" onclick="closeModal()">Close</button></div>
+              <div class="space-between" style="margin-bottom:12px;"><h2>Provenance, Links &amp; Change History</h2><button class="btn" onclick="closeModal()">Close</button></div>
+              ${linksHtml}
+              <h3>Version Chain</h3>
               ${items}
             </div>
           </div>
@@ -1172,6 +1251,9 @@
       document.getElementById('rr-url').value = embData.rerank_url || '';
       document.getElementById('rr-model').value = embData.rerank_model || '';
       document.getElementById('rr-enabled').checked = !!embData.rerank_enabled;
+      document.getElementById('llm-url').value = embData.llm_url || '';
+      document.getElementById('llm-model').value = embData.llm_model || '';
+      document.getElementById('llm-enabled').checked = !!embData.llm_enabled;
     }
 
     async function copyInviteLink(userId, email) {
@@ -1237,13 +1319,18 @@
       const rerank_model = document.getElementById('rr-model').value.trim();
       const rerank_api_key = document.getElementById('rr-key').value.trim() || null;
       const rerank_enabled = document.getElementById('rr-enabled').checked;
+      const llm_url = document.getElementById('llm-url').value.trim();
+      const llm_model = document.getElementById('llm-model').value.trim();
+      const llm_api_key = document.getElementById('llm-key').value.trim() || null;
+      const llm_enabled = document.getElementById('llm-enabled').checked;
       try {
         await api('/api/settings/embeddings', {
           method: 'PUT',
-          body: JSON.stringify({ enabled, provider, base_url, model, api_key, rerank_enabled, rerank_url, rerank_model, rerank_api_key })
+          body: JSON.stringify({ enabled, provider, base_url, model, api_key, rerank_enabled, rerank_url, rerank_model, rerank_api_key, llm_enabled, llm_url, llm_model, llm_api_key })
         });
         document.getElementById('emb-key').value = '';
         document.getElementById('rr-key').value = '';
+        document.getElementById('llm-key').value = '';
         toast('Retrieval settings saved');
         await refreshStatus();
       } catch (e) { toast(e.message); }

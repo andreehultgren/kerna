@@ -527,6 +527,93 @@ pub struct SearchResultItem {
     pub score: f64,
     pub match_type: String,
     pub breakdown: ScoreBreakdown,
+    /// 1-hop automatically connected neighboring memories (strictly ACL-filtered).
+    #[serde(default)]
+    pub linked_memories: Vec<LinkedNeighbor>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkRelation {
+    RelatesTo,
+    Elaborates,
+    Supersedes,
+    Contradicts,
+    DuplicateOf,
+}
+
+impl LinkRelation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LinkRelation::RelatesTo => "relates_to",
+            LinkRelation::Elaborates => "elaborates",
+            LinkRelation::Supersedes => "supersedes",
+            LinkRelation::Contradicts => "contradicts",
+            LinkRelation::DuplicateOf => "duplicate_of",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "elaborates" => LinkRelation::Elaborates,
+            "supersedes" => LinkRelation::Supersedes,
+            "contradicts" => LinkRelation::Contradicts,
+            "duplicate_of" => LinkRelation::DuplicateOf,
+            _ => LinkRelation::RelatesTo,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryLink {
+    pub id: String,
+    pub source_memory_id: String,
+    pub target_memory_id: String,
+    pub target_scope: BrainScope,
+    pub target_title: String,
+    pub relation: LinkRelation,
+    pub confidence: f64,
+    pub reason: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct LinkedNeighbor {
+    pub memory_id: String,
+    pub scope: BrainScope,
+    pub title: String,
+    pub relation: LinkRelation,
+    pub confidence: f64,
+    pub reason: String,
+}
+
+/// Zero-metadata raw dump input: agent or human dumps raw text/media and the engine handles
+/// chunking, classification, time-horizon parsing, deduplication, and document linking automatically.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DumpInput {
+    /// Raw unstructured text, transcript, note, or excerpt (optional if `blocks` provided).
+    #[serde(default)]
+    pub raw_text: String,
+    /// Optional raw multimodal blocks (images, video, audio, documents).
+    #[serde(default)]
+    pub blocks: Vec<MediaBlockInput>,
+    /// Optional origin label (e.g. "agent:claude", "slack:#ops", "meeting").
+    #[serde(default)]
+    pub source: Option<String>,
+    /// If true and the engine detects an update to an existing Shared Brain memory (or broad team SOP),
+    /// automatically submits a Pending proposal to the Promotion Gate (never bypasses human review).
+    #[serde(default)]
+    pub auto_propose_shared: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DumpResult {
+    pub memory: Memory,
+    pub links_created: Vec<MemoryLink>,
+    pub auto_superseded_personal_id: Option<String>,
+    pub suggested_shared_supersede_id: Option<String>,
+    pub proposed_promotion: Option<PromotionRequest>,
+    pub enrichment_mode: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -674,6 +761,15 @@ pub struct EmbeddingConfig {
     pub rerank_model: String,
     #[serde(default)]
     pub rerank_api_key: Option<String>,
+    /// Optional BYOK chat LLM (OpenAI / Mistral / Ollama compatible `/v1/chat/completions`) for automatic dump enrichment.
+    #[serde(default)]
+    pub llm_enabled: bool,
+    #[serde(default)]
+    pub llm_url: String,
+    #[serde(default)]
+    pub llm_model: String,
+    #[serde(default)]
+    pub llm_api_key: Option<String>,
 }
 
 impl EmbeddingConfig {
@@ -694,6 +790,13 @@ impl EmbeddingConfig {
                 .rerank_api_key
                 .as_ref()
                 .is_some_and(|k| !k.trim().is_empty()),
+            llm_enabled: self.llm_enabled,
+            llm_url: self.llm_url.clone(),
+            llm_model: self.llm_model.clone(),
+            has_llm_api_key: self
+                .llm_api_key
+                .as_ref()
+                .is_some_and(|k| !k.trim().is_empty()),
         }
     }
 }
@@ -709,6 +812,10 @@ pub struct EmbeddingConfigView {
     pub rerank_url: String,
     pub rerank_model: String,
     pub has_rerank_api_key: bool,
+    pub llm_enabled: bool,
+    pub llm_url: String,
+    pub llm_model: String,
+    pub has_llm_api_key: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

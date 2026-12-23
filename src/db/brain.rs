@@ -8,9 +8,9 @@ use crate::{
     embeddings::{cosine_similarity, decode_f32_le, encode_f32_le},
     error::{AppError, AppResult},
     models::{
-        BrainScope, HorizonClass, MediaBlock, Memory, MemoryKind, MemoryStatus, Modality,
-        Provenance, ScoreBreakdown, SearchResultItem, SourcePermissions, TemporalStatus,
-        TimeHorizon,
+        BrainScope, HorizonClass, LinkRelation, MediaBlock, Memory, MemoryKind, MemoryLink,
+        MemoryStatus, Modality, Provenance, ScoreBreakdown, SearchResultItem, SourcePermissions,
+        TemporalStatus, TimeHorizon,
     },
     retrieval::{ChunkDraft, lexical_coverage_score, temporal_weight},
 };
@@ -70,6 +70,20 @@ pub async fn init_schema(conn: &Connection) -> AppResult<()> {
             block_id UNINDEXED,
             indexed_text
         );
+
+        CREATE TABLE IF NOT EXISTS memory_links (
+            id TEXT PRIMARY KEY,
+            source_memory_id TEXT NOT NULL,
+            target_memory_id TEXT NOT NULL,
+            target_scope TEXT NOT NULL,
+            target_title TEXT NOT NULL,
+            relation TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_links_source ON memory_links(source_memory_id);
+        CREATE INDEX IF NOT EXISTS idx_links_target ON memory_links(target_memory_id);
         "#,
     )
     .await?;
@@ -312,6 +326,69 @@ pub async fn archive_memory(conn: &Connection, id: &str) -> AppResult<bool> {
     Ok(n > 0)
 }
 
+pub async fn insert_link(conn: &Connection, link: &MemoryLink) -> AppResult<()> {
+    conn.execute(
+        r#"
+        INSERT OR REPLACE INTO memory_links (
+            id, source_memory_id, target_memory_id, target_scope, target_title,
+            relation, confidence, reason, created_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        "#,
+        params![
+            link.id.as_str(),
+            link.source_memory_id.as_str(),
+            link.target_memory_id.as_str(),
+            link.target_scope.as_str(),
+            link.target_title.as_str(),
+            link.relation.as_str(),
+            link.confidence,
+            link.reason.as_str(),
+            link.created_at.to_rfc3339(),
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn list_links_for_memory(
+    conn: &Connection,
+    memory_id: &str,
+) -> AppResult<Vec<MemoryLink>> {
+    let mut rows = conn
+        .query(
+            r#"
+            SELECT id, source_memory_id, target_memory_id, target_scope, target_title,
+                   relation, confidence, reason, created_at
+            FROM memory_links
+            WHERE source_memory_id = ?1 OR target_memory_id = ?1
+            ORDER BY confidence DESC, created_at DESC
+            LIMIT 25
+            "#,
+            params![memory_id],
+        )
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let scope_s: String = row.get(3)?;
+        let rel_s: String = row.get(5)?;
+        let ts_s: String = row.get(8)?;
+        out.push(MemoryLink {
+            id: row.get(0)?,
+            source_memory_id: row.get(1)?,
+            target_memory_id: row.get(2)?,
+            target_scope: BrainScope::parse(&scope_s).unwrap_or(BrainScope::Personal),
+            target_title: row.get(4)?,
+            relation: LinkRelation::parse(&rel_s),
+            confidence: row.get(6)?,
+            reason: row.get(7)?,
+            created_at: DateTime::parse_from_rfc3339(&ts_s)
+                .map(|d| d.with_timezone(&Utc))
+                .unwrap_or_else(|_| Utc::now()),
+        });
+    }
+    Ok(out)
+}
+
 pub async fn delete_memory(conn: &Connection, id: &str) -> AppResult<bool> {
     let tx = conn.transaction().await?;
     tx.execute("DELETE FROM memories_fts WHERE memory_id = ?1", params![id])
@@ -320,6 +397,11 @@ pub async fn delete_memory(conn: &Connection, id: &str) -> AppResult<bool> {
         .await?;
     tx.execute("DELETE FROM memory_chunks WHERE memory_id = ?1", params![id])
         .await?;
+    tx.execute(
+        "DELETE FROM memory_links WHERE source_memory_id = ?1 OR target_memory_id = ?1",
+        params![id],
+    )
+    .await?;
     let n = tx
         .execute("DELETE FROM memories WHERE id = ?1", params![id])
         .await?;
@@ -519,6 +601,7 @@ pub async fn search_memories(
                         matched_block_id: None,
                         matched_snippet: Some(snippet),
                     },
+                    linked_memories: vec![],
                 })
             })
             .take(limit)
@@ -725,6 +808,7 @@ pub async fn search_memories(
                     matched_block_id,
                     matched_snippet,
                 },
+                linked_memories: vec![],
             })
         })
         .collect();

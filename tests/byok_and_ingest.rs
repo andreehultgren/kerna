@@ -115,6 +115,10 @@ async fn byok_semantic_embeddings_and_cross_encoder_reranking_end_to_end() {
             rerank_url: format!("{mock_base}/v2/rerank"),
             rerank_model: "mock-rerank-v1".into(),
             rerank_api_key: Some("test-rerank-key".into()),
+            llm_enabled: false,
+            llm_url: String::new(),
+            llm_model: String::new(),
+            llm_api_key: None,
         },
     )
     .await
