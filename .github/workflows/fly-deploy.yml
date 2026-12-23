@@ -41,7 +41,9 @@ jobs:
           mkdir -p .fly-dist
           cp target/release/kerna .fly-dist/kerna
           cp Dockerfile.prebuilt .fly-dist/Dockerfile
+          cp fly.toml .fly-dist/fly.toml
           sed -i 's|target/release/kerna|kerna|' .fly-dist/Dockerfile
-          flyctl deploy --local-only --dockerfile .fly-dist/Dockerfile --config fly.toml --yes .fly-dist
+          cd .fly-dist
+          flyctl deploy --local-only --yes
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
