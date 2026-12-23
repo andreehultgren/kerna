@@ -14,7 +14,11 @@ jobs:
     name: Test, Build & Deploy Kerna
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 compatible)
+        run: |
+          git clone --depth=1 --branch "${GITHUB_REF_NAME:-main}" \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git checkout "${GITHUB_SHA}" || true
 
       - name: Install native build dependencies
         run: |
