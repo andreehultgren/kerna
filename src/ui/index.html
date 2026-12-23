@@ -161,8 +161,8 @@
 
     /* Landing / Auth Front Door */
     .hero-wrap {
-      max-width: 1060px; margin: 44px auto 64px; padding: 0 22px;
-      display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 38px; align-items: start;
+      max-width: 1120px; margin: 42px auto 0; padding: 0 24px 48px;
+      display: grid; grid-template-columns: 1.15fr 0.9fr; gap: 40px; align-items: start;
     }
     @media (max-width: 860px) { .hero-wrap { grid-template-columns: 1fr; margin-top: 24px; } }
     .hero-kicker {
@@ -171,22 +171,75 @@
       padding: 4px 11px; border-radius: 999px; margin-bottom: 16px;
     }
     .hero-title {
-      font-size: 36px; line-height: 1.14; letter-spacing: -0.03em; margin: 0 0 14px; font-weight: 800;
+      font-size: 40px; line-height: 1.12; letter-spacing: -0.035em; margin: 0 0 16px; font-weight: 800;
     }
-    .hero-sub { font-size: 16px; color: var(--body-text); margin: 0 0 24px; max-width: 520px; }
-    .pillars { display: grid; gap: 12px; margin-bottom: 26px; }
-    .pillar {
-      display: flex; gap: 12px; align-items: flex-start;
+    .hero-sub { font-size: 16.5px; color: var(--body-text); margin: 0 0 26px; max-width: 540px; line-height: 1.55; }
+    .hero-metrics {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 26px;
+    }
+    .hero-metric {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 13px 15px; box-shadow: var(--shadow);
+      padding: 11px 13px; box-shadow: var(--shadow);
     }
-    .pillar-icon {
-      width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-      background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px;
+    .hero-metric strong { display: block; font-size: 16px; font-weight: 750; letter-spacing: -0.02em; }
+    .hero-metric span { font-size: 12px; color: var(--muted); }
+    .landing-band {
+      border-top: 1px solid var(--border); padding: 48px 24px;
     }
-    .pillar strong { display: block; font-size: 14px; margin-bottom: 2px; }
-    .pillar span { font-size: 13px; color: var(--muted); }
+    .landing-band.alt { background: var(--panel); }
+    .landing-inner { max-width: 1120px; margin: 0 auto; }
+    .band-label {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--accent); margin-bottom: 8px;
+    }
+    .band-title {
+      font-size: 26px; font-weight: 800; letter-spacing: -0.025em; margin: 0 0 8px;
+    }
+    .band-sub { font-size: 15px; color: var(--muted); margin: 0 0 26px; max-width: 640px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .step-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; box-shadow: var(--shadow); position: relative;
+    }
+    .landing-band.alt .step-card { background: var(--bg); }
+    .step-num {
+      width: 30px; height: 30px; border-radius: 8px; margin-bottom: 12px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+      font-weight: 750; font-size: 13px;
+    }
+    .step-card h3 { margin: 0 0 6px; font-size: 15.5px; color: var(--text); font-weight: 700; }
+    .step-card p { margin: 0; font-size: 13.5px; color: var(--body-text); line-height: 1.5; }
+    .flow-diagram {
+      display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: center;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 820px) { .flow-diagram { grid-template-columns: 1fr; } .flow-arrow { transform: rotate(90deg); justify-self: center; } }
+    .flow-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; text-align: left; box-shadow: var(--shadow);
+    }
+    .flow-box.gate { border-color: var(--accent-border); background: var(--accent-soft); }
+    .flow-box strong { display: block; font-size: 14px; margin-bottom: 3px; }
+    .flow-box span { font-size: 12.5px; color: var(--muted); }
+    .flow-arrow { font-size: 18px; color: var(--muted); font-weight: 700; }
+    .install-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .install-tabs button {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .install-tabs button.active {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .landing-footer {
+      border-top: 1px solid var(--border); padding: 26px 24px; font-size: 13px; color: var(--muted);
+    }
+    .landing-footer a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    .landing-footer a:hover { text-decoration: underline; }
+    .header-nav { display: flex; gap: 16px; align-items: center; }
+    .header-nav a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 500; }
+    .header-nav a:hover { color: var(--text); }
+    @media (max-width: 720px) { .header-nav { display: none; } }
     .auth-tabs {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
       background: var(--panel-2); padding: 4px; border-radius: 10px; margin-bottom: 18px;
@@ -213,6 +266,12 @@
       <span>Kerna</span>
       <span class="pill hidden" id="org-badge"></span>
     </div>
+    <div class="header-nav" id="landing-nav">
+      <a href="#how-it-works">How it works</a>
+      <a href="#safety">Security</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/andreehultgren/kerna" target="_blank" rel="noopener">GitHub</a>
+    </div>
     <div class="row" style="gap:8px;">
       <div class="row" id="user-bar" style="gap:8px;"></div>
       <button class="btn" id="theme-btn" onclick="toggleTheme()" title="Toggle light/dark theme">Dark</button>
@@ -223,37 +282,29 @@
   <section id="auth-view" class="hidden">
     <div class="hero-wrap">
       <div>
-        <div class="hero-kicker">Single-binary Rust · MCP Native · Isolated Databases</div>
+        <div class="hero-kicker">Single Rust Binary · Native MCP · Source-Available</div>
         <h1 class="hero-title">Shared brain, personal brain for company AI agents.</h1>
         <p class="hero-sub">
-          Give every employee a private personal brain and connect company AI agents to one permission-safe shared brain—with zero cross-team leaks.
+          Every employee gets a private personal brain, and every company AI agent connects to one shared company brain—through an explicit promotion gate that stops cross-team leaks and stale facts.
         </p>
-        <div class="pillars">
-          <div class="pillar">
-            <div class="pillar-icon">1</div>
-            <div>
-              <strong>Private Personal Brain</strong>
-              <span>Every employee gets an isolated database for drafts, meeting notes, images, and videos.</span>
-            </div>
-          </div>
-          <div class="pillar">
-            <div class="pillar-icon">2</div>
-            <div>
-              <strong>The Promotion Gate</strong>
-              <span>Nothing enters the shared company brain silently—knowledge promotes only by rule or human review, keeping original permissions.</span>
-            </div>
-          </div>
-          <div class="pillar">
-            <div class="pillar-icon">3</div>
-            <div>
-              <strong>Time-Aware Multimodal Retrieval</strong>
-              <span>Connect Claude, Cursor, or internal bots over MCP with point-in-time validity and full provenance.</span>
-            </div>
-          </div>
-        </div>
         <div class="row">
           <button class="btn primary lg" id="demo-btn" onclick="launchDemo()">Try Interactive Demo →</button>
-          <span style="font-size:12.5px;color:var(--muted);">Pre-seeded isolated sandbox · no account needed</span>
+          <a class="btn lg" href="#install" style="text-decoration:none;">Install Binary</a>
+          <a class="btn lg" href="https://github.com/andreehultgren/kerna/releases" target="_blank" rel="noopener" style="text-decoration:none;">Releases</a>
+        </div>
+        <div class="hero-metrics">
+          <div class="hero-metric">
+            <strong>~3 ms p50</strong>
+            <span>Local hybrid + temporal search</span>
+          </div>
+          <div class="hero-metric">
+            <strong>1 DB / tenant</strong>
+            <span>Isolated SQLite or Turso DB</span>
+          </div>
+          <div class="hero-metric">
+            <strong>BYOK + MCP</strong>
+            <span>Claude, Codex, Cursor ready</span>
+          </div>
         </div>
       </div>
 
@@ -320,6 +371,110 @@
         </div>
       </div>
     </div>
+
+    <!-- HOW IT WORKS -->
+    <div class="landing-band alt" id="how-it-works">
+      <div class="landing-inner">
+        <div class="band-label">How Kerna Works</div>
+        <h2 class="band-title">Dump raw knowledge. Kerna chunks, links, and gates it automatically.</h2>
+        <p class="band-sub">Everything starts private. Knowledge only enters the shared company brain through a deliberate rule or human click—carrying original source permissions and full history.</p>
+
+        <div class="flow-diagram">
+          <div class="flow-box">
+            <strong>1. Private Personal Brain</strong>
+            <span>Isolated DB per employee for notes, transcripts, images, videos, and agent drafts.</span>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-box gate">
+            <strong>2. The Promotion Gate</strong>
+            <span>Hard-blocks sensitive tags (<code>salary</code>, <code>secret</code>). Requires human review or an explicit org rule.</span>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-box">
+            <strong>3. Shared Company Brain</strong>
+            <span>One permission-filtered source of truth connected to every company AI agent over MCP.</span>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="step-card">
+            <div class="step-num">A</div>
+            <h3>Zero-Metadata Dump &amp; Auto-Connect</h3>
+            <p>Agents call <code>dump_knowledge</code> with raw text or media. Kerna extracts title, kind, tags, sensitivity, and expiry dates, chunks passages, and automatically links related or superseded docs.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">B</div>
+            <h3>Unified Multimodal Storage</h3>
+            <p>Store text, images, videos, audio, and documents in the exact same block schema with content-addressed blobs inside each isolated tenant database.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">C</div>
+            <h3>Time-Horizon Retrieval</h3>
+            <p>Knows the lifespan of facts (<code>ephemeral</code> → <code>evergreen</code>), hides expired policies automatically, and supports point-in-time <code>as_of</code> queries plus optional BYOK embeddings &amp; rerankers.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THREE FAILURE MODES PREVENTED -->
+    <div class="landing-band" id="safety">
+      <div class="landing-inner">
+        <div class="band-label">Built for Real Companies</div>
+        <h2 class="band-title">Prevents the three failure modes of company AI memory</h2>
+        <p class="band-sub">Designed for 20–300 person organizations that need inspectable, GDPR-clean AI memory without running a platform engineering team.</p>
+        <div class="grid-3">
+          <div class="step-card">
+            <span class="pill restricted" style="margin-bottom:10px;">Isolation</span>
+            <h3>No Cross-Team Data Leaks</h3>
+            <p>Every employee's personal brain is a separate physical database. Shared memories preserve original team/role permissions—an intern's agent never sees HR, salary, or board notes.</p>
+          </div>
+          <div class="step-card">
+            <span class="pill pending" style="margin-bottom:10px;">Governance</span>
+            <h3>No Silent Knowledge Poisoning</h3>
+            <p>Agents cannot overwrite shared company truth directly. Updates enter the Promotion Gate for a human click or explicit org policy rule.</p>
+          </div>
+          <div class="step-card">
+            <span class="pill public" style="margin-bottom:10px;">Provenance</span>
+            <h3>Never Lose Why Things Changed</h3>
+            <p>Every record tracks who wrote it, when, from where, who approved it, and what older version it replaced—with full GDPR JSON export and one-command DB erasure.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INSTALL & RUN -->
+    <div class="landing-band alt" id="install">
+      <div class="landing-inner">
+        <div class="band-label">Install &amp; Run</div>
+        <h2 class="band-title">One native Rust binary. Runs anywhere in 30 seconds.</h2>
+        <p class="band-sub">No Docker, no Node, no runtime dependencies. Run headless from CLI, over local <code>stdio</code> MCP, on Fly.io, AWS Lambda, or your own bare metal.</p>
+
+        <div class="install-tabs" id="install-tabs">
+          <button class="active" onclick="setInstallTab('binary', this)">1. Install Binary</button>
+          <button onclick="setInstallTab('cli', this)">2. Headless CLI</button>
+          <button onclick="setInstallTab('mcp', this)">3. Connect Agent (MCP)</button>
+          <button onclick="setInstallTab('selfhost', this)">4. Self-Host Server</button>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="space-between" style="align-items:center;margin-bottom:8px;">
+            <strong id="install-caption" style="font-size:13.5px;">macOS Apple Silicon, Linux x86_64, and Linux arm64 (SHA-256 verified)</strong>
+            <button class="btn" onclick="copyInstallSnippet()">Copy</button>
+          </div>
+          <pre class="code" id="install-code" style="margin:0;"></pre>
+        </div>
+      </div>
+    </div>
+
+    <footer class="landing-footer">
+      <div class="landing-inner space-between" style="align-items:center;flex-wrap:wrap;">
+        <div><strong>Kerna</strong> · Source-available software (free for personal &amp; internal company use; commercial hosting &amp; deployment reserved to Kerna).</div>
+        <div class="row" style="gap:16px;">
+          <a href="https://github.com/andreehultgren/kerna" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/andreehultgren/kerna/releases" target="_blank" rel="noopener">Versioned Releases</a>
+          <a href="/healthz" target="_blank">Status</a>
+        </div>
+      </div>
+    </footer>
   </section>
 
   <!-- MAIN APPLICATION -->
@@ -722,6 +877,7 @@
       document.getElementById('auth-view').classList.remove('hidden');
       document.getElementById('user-bar').innerHTML = '';
       document.getElementById('org-badge').classList.add('hidden');
+      document.getElementById('landing-nav').classList.remove('hidden');
     }
 
     function switchTab(name) {
@@ -747,6 +903,7 @@
         STATUS = await api('/api/status');
         document.getElementById('auth-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
+        document.getElementById('landing-nav').classList.add('hidden');
         renderHeader();
         await loadPersonal();
       } catch (e) {
@@ -1506,6 +1663,40 @@
       } catch (e) { toast(e.message); }
     }
 
+    const INSTALL_SNIPPETS = {
+      binary: {
+        caption: 'macOS Apple Silicon, Linux x86_64, and Linux arm64 (SHA-256 verified)',
+        code: `# Install latest versioned binary\ncurl -fsSL https://raw.githubusercontent.com/andreehultgren/kerna/main/install.sh | sh\n\n# Or pin a specific release tag\nKERNA_VERSION=v0.1.0 curl -fsSL https://raw.githubusercontent.com/andreehultgren/kerna/main/install.sh | sh`
+      },
+      cli: {
+        caption: 'Run the full engine locally with zero frontend and zero server',
+        code: `kerna init\nkerna dump "# Onboarding SLA\\nKickoff call within 48h. Expires 2027-06-30. #onboarding"\nkerna ingest --from ./company-docs --sensitivity team --teams ops --propose\nkerna search "onboarding kickoff" --scope all\nkerna review --approve <promotion_id>`
+      },
+      mcp: {
+        caption: 'Connect Claude Code, Codex, Cursor, or any MCP client in one command',
+        code: `# Remote Streamable HTTP (or click "Connect Agent" after signing in)\nclaude mcp add --transport http kerna "${window.location.origin}/mcp" \\\n  --header "Authorization: Bearer <your_token>"\n\n# Local stdio (zero daemon)\nkerna mcp --user admin@kerna.local --data-dir ./kerna-data`
+      },
+      selfhost: {
+        caption: 'Drop the same single binary on a laptop, VPS, Fly.io, or AWS Lambda',
+        code: `# Full server (Web UI + REST API + Stateless /mcp)\nkerna serve --bind 0.0.0.0:8080 --data-dir ./kerna-data\n\n# Headless API + MCP only (UI disabled)\nkerna serve --no-ui --bind 0.0.0.0:8080`
+      }
+    };
+
+    function setInstallTab(key, btnEl) {
+      const entry = INSTALL_SNIPPETS[key] || INSTALL_SNIPPETS.binary;
+      document.getElementById('install-caption').textContent = entry.caption;
+      document.getElementById('install-code').textContent = entry.code;
+      document.querySelectorAll('#install-tabs button').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+    }
+
+    function copyInstallSnippet() {
+      const txt = document.getElementById('install-code').textContent;
+      navigator.clipboard?.writeText(txt);
+      toast('Copied install commands');
+    }
+
+    setInstallTab('binary', document.querySelector('#install-tabs button'));
     boot();
   </script>
 </body>
