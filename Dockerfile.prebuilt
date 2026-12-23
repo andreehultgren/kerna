@@ -1,0 +1,14 @@
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data
+
+COPY target/release/kerna /usr/local/bin/kerna
+
+ENV KERNA_BIND=0.0.0.0:8080
+ENV KERNA_DATA_DIR=/data
+ENV KERNA_ALLOWED_HOSTS=*
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/kerna"]
+CMD ["serve"]

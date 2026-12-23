@@ -1,0 +1,10 @@
+target/
+.git/
+kerna-data/
+data/
+.playwright-mcp/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+.env
